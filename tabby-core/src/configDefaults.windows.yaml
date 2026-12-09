@@ -104,6 +104,4 @@ hotkeys:
     - 'Ctrl-Shift-P'
 terminal:
   identification: wt
-
-terminal:
   profile: local:pwsh
