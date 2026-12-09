@@ -1,0 +1,146 @@
+"use strict";
+/**
+ * Clipboard sharing with remote desktops: the ways the clipboard goes (the setting `clipboard`, or a desktop's own),
+ * and IronRDP's component set up for them before each connection.
+ *
+ * While a desktop has the keyboard, the component reads this computer's clipboard every 100 ms and announces what
+ * changed to the server, and it writes what the server's clipboard gets to this one; files go through the same
+ * channel (CLIPRDR, see fileTransfer.ts). What the component lets the plugin enforce:
+ * - Off: the component's clipboard turned off, so IronRDP leaves the clipboard channel out of the connection (it
+ *   attaches CLIPRDR only with the clipboard callbacks the component hands it). Nothing goes either way, files
+ *   included, and this computer's clipboard isn't read.
+ * - Only from the remote desktop: the reading stopped through the hook the component composes into the file transfer
+ *   provider (`onUploadStarted`, which it has to keep the reading from overwriting a paste of files), with the
+ *   matching `onUploadFinished` held back so that nothing starts it again. A server connected this way only ever
+ *   gets an empty clipboard from this side (one narrowed to it while connected gets that in full from its next
+ *   connection: see RemoteDesktopService.applyClipboard); the plugin's own sending (paste to all, files) checks the
+ *   ways as well.
+ * The other way only, from this computer to the remote desktop, isn't offered.
+ *
+ * View only (see DesktopSession.pauseClipboard) pauses the component's clipboard: nothing goes either way meanwhile,
+ * what the remote copies is dropped, and what this computer offered is withdrawn if it is still the latest there. A
+ * component that can't pause it gets no clipboard at all, as one that can't stop its reading.
+ */
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.COPY_FROM_REMOTE = exports.CLIPBOARD_LABELS = void 0;
+exports.ownClipboard = ownClipboard;
+exports.clipboardSetting = clipboardSetting;
+exports.clipboardWays = clipboardWays;
+exports.narrowest = narrowest;
+exports.setUpClipboard = setUpClipboard;
+exports.splitPaste = splitPaste;
+/** The modes, in the order the settings page, the forms and the menus offer them. */
+exports.CLIPBOARD_LABELS = {
+    both: 'Both ways',
+    fromRemote: 'Only from the remote desktop to this computer',
+    off: 'Off',
+};
+/**
+ * A desktop's own mode (its entry's or profile's `clipboard`): none when unset or empty, so the setting applies. A
+ * value the plugin doesn't know (one written by hand, say) is off: what limits the clipboard must never end up
+ * letting more through than it says.
+ */
+function ownClipboard(value) {
+    if (value === undefined || value === null || value === '') {
+        return undefined;
+    }
+    return value === 'both' || value === 'fromRemote' || value === 'off' ? value : 'off';
+}
+/** The setting's mode: both ways when unset (the default, and how the clipboard always went), else as ownClipboard. */
+function clipboardSetting(value) {
+    return ownClipboard(value) ?? 'both';
+}
+/** The ways that every one of the modes lets the clipboard go. */
+function clipboardWays(...modes) {
+    return {
+        toRemote: modes.every(mode => mode === 'both'),
+        fromRemote: modes.every(mode => mode !== 'off'),
+    };
+}
+/** The mode that lets the clipboard go only the ways every one of the modes does. */
+function narrowest(...modes) {
+    const ways = clipboardWays(...modes);
+    return ways.toRemote && ways.fromRemote ? 'both' : ways.fromRemote ? 'fromRemote' : 'off';
+}
+exports.COPY_FROM_REMOTE = 'Copy from remote desktop';
+/**
+ * Sets up the component's clipboard for `mode`, before connect(): registers the provider (files through the
+ * clipboard) and turns off what the mode doesn't allow. `sending` says whether this computer's clipboard may still go
+ * to the desktop: while it may, a paste of files ends with the component's reading started again, as usual.
+ */
+function setUpClipboard(ui, provider, mode, sending, recovery) {
+    if (typeof ui.setEnableClipboard !== 'function') {
+        throw new Error('this build of IronRDP can\'t turn its clipboard off');
+    }
+    // Registering the provider is what composes the hooks, and it turns the component's clipboard on: whatever is turned
+    // off comes after it.
+    const own = provider.onUploadStarted;
+    ui.enableFileTransfer(provider);
+    const stop = provider.onUploadStarted;
+    const resume = provider.onUploadFinished;
+    // Without the hooks composed (a component that doesn't), its reading can't be stopped, nor without the pause can
+    // view only keep the clipboard out: nothing goes either way.
+    const applied = typeof stop === 'function' && typeof resume === 'function' && stop !== own &&
+        typeof ui.setClipboardPaused === 'function' ? mode : 'off';
+    provider.onUploadFinished = () => {
+        if (sending()) {
+            resume?.call(provider);
+        }
+    };
+    const stopSending = () => stop?.call(provider);
+    if (applied !== 'both') {
+        stopSending();
+    }
+    if (applied === 'off') {
+        ui.setEnableClipboard(false);
+    }
+    const canCopy = () => applied !== 'off' && recovery?.receiving() && ui.hasRemoteClipboardData?.();
+    const copy = async () => {
+        if (!recovery || !ui.saveRemoteClipboardData || !canCopy()) {
+            return;
+        }
+        try {
+            await ui.saveRemoteClipboardData();
+        }
+        catch (err) {
+            if (typeof err === 'object' && err !== null && 'clipboardWriteBusy' in err && err.clipboardWriteBusy === true) {
+                return;
+            }
+            if (canCopy()) {
+                recovery.toast("Couldn't write to this computer's clipboard. You can retry the copy.", [action]);
+            }
+            return;
+        }
+        if (recovery.receiving() && !ui.hasRemoteClipboardData?.()) {
+            recovery.toast("Copied to this computer's clipboard.");
+        }
+    };
+    const action = { label: exports.COPY_FROM_REMOTE, run: copy };
+    const pendingCopy = () => ui.saveRemoteClipboardData && canCopy() ? copy : undefined;
+    if (recovery && applied !== 'off') {
+        ui.onClipboardRemoteUpdateCallback?.(() => {
+            if (pendingCopy()) {
+                recovery.toast('A copy from the remote desktop is ready.', [action], 15000);
+            }
+            else {
+                recovery.clear?.();
+            }
+        });
+    }
+    return { mode: applied, stopSending, pendingCopy };
+}
+/** Splits a paste to all desktops by the ways the clipboard goes with each one now (`waysOf`). */
+function splitPaste(desktops, waysOf, nameOf) {
+    const taking = desktops.map(desktop => waysOf(desktop).toRemote);
+    const targets = desktops.filter((_, i) => taking[i]);
+    const left = desktops.filter((_, i) => !taking[i]);
+    if (!left.length) {
+        return { targets, left, note: null };
+    }
+    const names = left.map(nameOf);
+    const which = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+    const note = targets.length
+        ? `Pasting on ${targets.length} of ${desktops.length} desktops: not on ${which}, which ${left.length > 1 ? 'don\'t' : 'doesn\'t'} take this computer's clipboard.`
+        : `Not pasted: ${desktops.length > 1 ? 'these desktops don\'t' : 'this desktop doesn\'t'} take this computer's clipboard.`;
+    return { targets, left, note };
+}

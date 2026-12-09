@@ -1,0 +1,163 @@
+/**
+ * Tabby Sync & Backup - Data Models for Multi-Device Synchronization
+ *
+ * Implements Device-Per-File multi-master architecture with Lamport logical
+ * revision tracking, SHA-256 content hashing, and tombstone deletion.
+ */
+/**
+ * Sync entry for an individual profile (SSH, Telnet, Serial, etc.)
+ */
+export interface SyncProfileEntry {
+    rev: number;
+    baseRev: number;
+    contentHash: string;
+    deleted: boolean;
+    deletedAt?: number | null;
+    data: any;
+}
+/**
+ * Sync entry for a profile folder/group
+ */
+export interface SyncProfileGroupEntry {
+    rev: number;
+    baseRev: number;
+    contentHash: string;
+    deleted: boolean;
+    deletedAt?: number | null;
+    data: any;
+}
+/**
+ * Sync entry for encrypted Tabby Vault secrets
+ */
+export interface SyncVaultState {
+    enabled: boolean;
+    rev: number;
+    baseRev?: number;
+    contentHash: string;
+    updatedAt: string;
+    data?: any;
+}
+/**
+ * Built-in Tabby core configuration keys (and our own plugin key) that must be
+ * excluded when discovering third-party plugin settings in `config.store`.
+ */
+export declare const CORE_TABBY_CONFIG_KEYS: Set<string>;
+/**
+ * Sync entry for a third-party plugin's settings section in `config.store`
+ */
+export interface SyncPluginSettingEntry {
+    rev: number;
+    baseRev: number;
+    baseHash?: string;
+    contentHash: string;
+    updatedAt: string;
+    data: any;
+}
+/**
+ * Sync entry for custom color themes
+ */
+export interface SyncThemeEntry {
+    rev: number;
+    baseRev: number;
+    contentHash: string;
+    deleted: boolean;
+    deletedAt?: number | null;
+    data: any;
+}
+/**
+ * Represents the complete state published by a single device:
+ * Located at `devices/<deviceId>.json`
+ */
+export interface SyncDeviceState {
+    formatVersion: number;
+    deviceId: string;
+    deviceName: string;
+    platform: string;
+    updatedAt: string;
+    isEncrypted?: boolean;
+    keyEpoch?: number;
+    keyUpdatedAt?: number;
+    encryptedPayload?: string;
+    profiles: Record<string, SyncProfileEntry>;
+    profileGroups?: Record<string, SyncProfileGroupEntry>;
+    vault?: SyncVaultState;
+    pluginSettings?: Record<string, SyncPluginSettingEntry>;
+    themes?: Record<string, SyncThemeEntry>;
+}
+/**
+ * Information about a cluster member stored in `cluster.json`
+ */
+export interface SyncClusterMember {
+    deviceId: string;
+    deviceName: string;
+    platform: string;
+    lastSeenAt: string;
+    formatVersion: number;
+    isEncrypted?: boolean;
+    keyEpoch?: number;
+}
+/**
+ * Cluster registry file: `cluster.json`
+ */
+export interface SyncClusterRegistry {
+    formatVersion: number;
+    updatedAt: string;
+    members: Record<string, SyncClusterMember>;
+}
+/**
+ * Conflict information for Tabby Vault
+ */
+export interface VaultConflictInfo {
+    localDeviceName: string;
+    remoteDeviceId: string;
+    remoteDeviceName: string;
+    localUpdatedAt?: string;
+    remoteUpdatedAt?: string;
+    remoteVault: SyncVaultState;
+}
+/**
+ * Conflict information for a third-party plugin settings section
+ */
+export interface PluginSettingConflictInfo {
+    pluginKey: string;
+    localDeviceName: string;
+    remoteDeviceId: string;
+    remoteDeviceName: string;
+    localUpdatedAt?: string;
+    remoteUpdatedAt?: string;
+    remoteEntry: SyncPluginSettingEntry;
+}
+/**
+ * Merge outcome summary for reporting and UI feedback
+ */
+export interface SyncMergeResult {
+    profilesAdded: number;
+    profilesUpdated: number;
+    profilesDeleted: number;
+    conflictsCreated: number;
+    groupsAdded: number;
+    groupsUpdated: number;
+    groupsDeleted: number;
+    vaultUpdated: boolean;
+    vaultConflict?: VaultConflictInfo;
+    pluginSettingsUpdated: number;
+    pluginSettingsConflicts?: PluginSettingConflictInfo[];
+    themesUpdated: number;
+}
+/**
+ * Thrown when remote device data is encrypted, but no master password is set locally
+ */
+export declare class SyncPasswordRequiredError extends Error {
+    peerDeviceName: string;
+    remoteEpoch: number;
+    constructor(peerDeviceName: string, remoteEpoch?: number);
+}
+/**
+ * Thrown when local master password cannot decrypt remote peer's state (key changed or incorrect)
+ */
+export declare class SyncPasswordMismatchError extends Error {
+    peerDeviceName: string;
+    remoteEpoch: number;
+    localEpoch: number;
+    constructor(peerDeviceName: string, remoteEpoch?: number, localEpoch?: number);
+}

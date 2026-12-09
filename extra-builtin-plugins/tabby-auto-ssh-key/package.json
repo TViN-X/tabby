@@ -1,0 +1,41 @@
+{
+  "name": "tabby-auto-ssh-key",
+  "version": "1.0.4",
+  "description": "Automatically generates SSH keys, stores them in Tabby Vault, and deploys public keys on first SSH connection.",
+  "main": "dist/index.js",
+  "keywords": [
+    "tabby-builtin-plugin"
+  ],
+  "tabbyPlugin": {
+    "isBuiltin": true
+  },
+  "scripts": {
+    "build": "webpack --mode production",
+    "build:dev": "webpack --mode development",
+    "watch": "webpack --mode development --watch",
+    "test": "node --test tests/*.test.mjs",
+    "install:local": "node scripts/install-local.mjs"
+  },
+  "author": "TViN",
+  "license": "MIT",
+  "peerDependencies": {
+    "@angular/common": "^15",
+    "@angular/core": "^15",
+    "@angular/forms": "^15",
+    "@ng-bootstrap/ng-bootstrap": "^14",
+    "rxjs": "^7",
+    "tabby-core": "*",
+    "tabby-settings": "*"
+  },
+  "devDependencies": {
+    "@angular/common": "^15.2.0",
+    "@angular/core": "^15.2.0",
+    "@angular/forms": "^15.2.0",
+    "@types/node": "^22.0.0",
+    "rxjs": "^7.8.0",
+    "ts-loader": "^9.5.1",
+    "typescript": "~4.9.5",
+    "webpack": "^5.91.0",
+    "webpack-cli": "^5.1.4"
+  }
+}

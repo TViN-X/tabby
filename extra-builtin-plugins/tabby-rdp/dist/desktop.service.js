@@ -1,0 +1,4526 @@
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var RemoteDesktopService_1;
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.RemoteDesktopService = exports.DesktopSession = exports.GATEWAY_PASSWORDS_MARK = void 0;
+exports.installStyle = installStyle;
+const core_1 = require("@angular/core");
+const rxjs_1 = require("rxjs");
+const tabby_core_1 = require("tabby-core");
+const fs = __importStar(require("fs"));
+const os = __importStar(require("os"));
+const path = __importStar(require("path"));
+const net_1 = require("net");
+const url_1 = require("url");
+const targets_1 = require("./targets");
+const deskScript_1 = require("./deskScript");
+const audio_1 = require("./audio");
+const ironrdp_1 = require("./ironrdp");
+const rdpClient_1 = require("./rdpClient");
+const freerdp_1 = require("./freerdp");
+const freerdpFiles_1 = require("./freerdpFiles");
+const freerdpClipboard_1 = require("./freerdpClipboard");
+const freerdpWasm_1 = require("./freerdpWasm");
+const freerdpView_1 = require("./freerdpView");
+const h264_1 = require("./h264");
+const clipboard_1 = require("./clipboard");
+const connectionStatus_1 = require("./connectionStatus");
+const microphone_1 = require("./microphone");
+const drives_1 = require("./drives");
+const desktopForm_1 = require("./desktopForm");
+const accounts_1 = require("./accounts");
+const accountRevisions_1 = require("./accountRevisions");
+const accountForm_1 = require("./accountForm");
+const fileTransfer_1 = require("./fileTransfer");
+const desktops_1 = require("./desktops");
+const help_1 = require("./help");
+const osd_1 = require("./osd");
+const rdpFile_1 = require("./rdpFile");
+const remoteSetup_1 = require("./remoteSetup");
+const rdcleanpath_1 = require("./rdcleanpath");
+const signin_1 = require("./signin");
+const ssh_1 = require("./ssh");
+const wake_1 = require("./wake");
+const hyperv_1 = require("./hyperv");
+const gateway_1 = require("./gateway");
+const authorities_1 = require("./authorities");
+const vms_1 = require("./vms");
+const sessionLog_1 = require("./sessionLog");
+const updates_1 = require("./updates");
+const diagnosticLog_1 = require("./diagnosticLog");
+const pduTrace_1 = require("./pduTrace");
+const hostCompat_1 = require("./hostCompat");
+const unshowable_1 = require("./unshowable");
+/**
+ * The keychain entry that marks the passwords 0.5.0 saved for desktops reached through a gateway forgotten from this
+ * computer's keychain (see RemoteDesktopService.gatewayPasswords): under the plugin's service, a name no saved
+ * password's key takes (no target's key is `migration`, see keyParts).
+ */
+exports.GATEWAY_PASSWORDS_MARK = 'migration#gateway-passwords';
+/** How long a desktop that was started (`wake`) gets to answer. */
+const WAKE_TIMEOUT_MS = 3 * 60 * 1000;
+// The vendored IronRDP bundles are ES modules. tsc turns import() into require(), and Node's import() is refused in
+// Tabby on Windows (no dynamic import callback), so they go through a module script: the page's own loader.
+let imports = 0;
+function importESM(url) {
+    return new Promise((resolve, reject) => {
+        const key = `__trdImport${imports++}`;
+        const w = window;
+        const timer = setTimeout(() => {
+            delete w[key];
+            reject(new Error(`could not load ${url}`));
+        }, 20000);
+        w[key] = {
+            resolve: (m) => { clearTimeout(timer); resolve(m); },
+            reject: (e) => { clearTimeout(timer); reject(e); },
+        };
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.textContent = `const r = window.${key}; delete window.${key}; import(${JSON.stringify(url)}).then(r.resolve, r.reject)`;
+        document.head.appendChild(script);
+        script.remove();
+    });
+}
+const vendorFile = (f) => path.join(__dirname, '..', 'vendor', f);
+const vendor = (f) => (0, url_1.pathToFileURL)(vendorFile(f)).href;
+const STYLE = `
+.trd-overlay { position: absolute; inset: 0; z-index: 30; display: flex; background: #111; }
+/* Only full-window settings overlays expose their drag strip (see settingsPage.ts). */
+.trd-form-dragbar { display: none; }
+.trd-host { flex: auto; min-width: 0; min-height: 0; display: flex; }
+.trd-host iron-remote-desktop { flex: auto; }
+.trd-last-frame { max-width: 100%; max-height: 100%; object-fit: contain; align-self: center; margin: auto; }
+.trd-status { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px; align-items: center;
+    justify-content: center; padding: 2em; text-align: center; color: #bbb; font-size: 13px; white-space: pre-line;
+    pointer-events: none; }
+.trd-status-actions { display: flex; gap: 8px; pointer-events: auto; }
+.trd-status-actions:empty { display: none; }
+.trd-status-help { pointer-events: auto; color: #8ab4f8; font-size: 12px; cursor: pointer; }
+.trd-status-help:hover { text-decoration: underline; }
+.trd-overlay.trd-dim .trd-host { opacity: 0.2; }
+.trd-overlay.trd-dim .trd-status-text { pointer-events: auto; user-select: text; cursor: text; }
+.trd-view-only { display: none; position: absolute; inset: 0; }
+.trd-overlay.trd-view-only-on .trd-view-only { display: block; }
+.trd-overlay.trd-broadcast-on::before { content: 'Typing into all desktops in this tab'; position: absolute; top: 8px; left: 50%;
+    transform: translateX(-50%); z-index: 4; padding: 2px 10px; border-radius: 4px; background: rgba(214, 120, 0, 0.92); color: #fff;
+    font-size: 11px; pointer-events: none; white-space: nowrap; }
+.trd-view-only::after { content: 'View only'; position: absolute; top: 8px; left: 8px; padding: 2px 8px; border-radius: 4px;
+    background: rgba(30, 30, 30, 0.85); color: #ddd; font-size: 11px; pointer-events: none; }
+.trd-mic { position: absolute; top: 8px; right: 8px; z-index: 5; width: 22px; height: 22px; border-radius: 50%; display: none;
+    align-items: center; justify-content: center; background: rgba(220, 38, 38, 0.85); color: #fff; font-size: 11px;
+    pointer-events: none; }
+.trd-overlay.trd-mic-on .trd-mic { display: flex; }
+.trd-overlay > .trd-clipboard-toast { top: auto; bottom: 12px; }
+.trd-overlay.trd-mic-on > .trd-toast:not(.trd-clipboard-toast) { right: 40px; max-width: min(420px, calc(100% - 52px)); }
+.trd-floating-mic-on .trd-overlay.trd-broadcast-on::before { top: 40px; }
+`;
+/** A file's name as it is shown: it comes with the file, and what could reorder or hide part of it shows as �. */
+function showableFileName(raw) {
+    return raw.replace(new RegExp(unshowable_1.UNSHOWABLE.source, 'gu'), '�');
+}
+/**
+ * The name a desktop connected to directly goes by, as its certificate is checked against it (see
+ * RDCleanPathOptions.serverName): an address as it is, a host name as it resolves (lower case, punycode, without a
+ * trailing dot, which SNI doesn't take). A host with a character no host name has stays as it is: the URL parser behind
+ * domainToASCII would read part of it as something else (`a?b` as `a`), and the certificate would be checked against
+ * another name than the one connected to.
+ */
+function serverNameOf(host) {
+    if ((0, net_1.isIP)(host) || /[^A-Za-z0-9._-]/.test(host.replace(/[^\x00-\x7f]/g, ''))) {
+        return host;
+    }
+    return (0, url_1.domainToASCII)(host.replace(/\.$/, '')) || host;
+}
+/** A SHA-256 fingerprint on two lines of 16 bytes, so it fits a narrow pane. */
+const showFingerprint = (fingerprint) => fingerprint ? `${fingerprint.slice(0, 47)}\n${fingerprint.slice(48)}` : '(none)';
+/**
+ * grd ignores the scale factor in RDP monitor layouts, so a Retina-sized remote monitor would render its UI at
+ * half size. This applies the scale through Mutter's DisplayConfig (temporarily, like GNOME's Display settings
+ * before "Keep changes"), once the new mode is current. Usage: python3 - <width> <height> <scale>
+ */
+const SCALE_SCRIPT = `
+import sys, time
+from gi.repository import Gio, GLib
+W, H, SCALE = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3])
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+def call(method, args=None, reply=None):
+    return bus.call_sync('org.gnome.Mutter.DisplayConfig', '/org/gnome/Mutter/DisplayConfig',
+                         'org.gnome.Mutter.DisplayConfig', method, args, reply, 0, -1, None)
+# grd can recreate its virtual monitor right after a resize, which resets the scale: keep it applied until it has
+# stayed put for a while (about 2 s).
+applied, steady = 0, 0
+for _ in range(100):
+    serial, monitors, logical, _ = call('GetCurrentState').unpack()
+    if len(monitors) == 1:
+        (connector, _, _, _), modes, _ = monitors[0]
+        mode = next((m for m in modes if m[6].get('is-current')), None)
+        if mode and (mode[1], mode[2]) == (W, H):
+            if logical and abs(logical[0][2] - SCALE) < 0.01:
+                steady += 1
+                if steady >= 20 or (steady >= 5 and not applied):
+                    print('RD_OK scaled' if applied else 'RD_OK scale already set'); sys.exit(0)
+            else:
+                steady = 0
+                if not any(abs(s - SCALE) < 0.01 for s in mode[5]):
+                    print('RD_ERR scale not supported for this mode'); sys.exit(0)
+                if applied >= 5:
+                    print('RD_ERR the scale kept being reset'); sys.exit(0)
+                call('ApplyMonitorsConfig', GLib.Variant('(uua(iiduba(ssa{sv}))a{sv})',
+                     (serial, 1, [(0, 0, SCALE, 0, True, [(connector, mode[0], {})])], {})))
+                applied += 1
+    time.sleep(0.1)
+print('RD_OK scaled' if applied else 'RD_ERR the new mode never became current')
+`;
+/** The remote display size for a pane of this size under these settings. */
+function remoteSizeFor(rect, settings) {
+    const dpr = settings.sharpness === 'retina' ? Math.max(1, window.devicePixelRatio || 1) : 1;
+    const even = (v, min, max) => Math.max(min, Math.min(max, Math.floor(v / 2) * 2));
+    return {
+        width: rect.width ? even(rect.width * dpr, 640, 7680) : 1920,
+        height: rect.height ? even(rect.height * dpr, 480, 4320) : 1080,
+        scale: Math.round(dpr * 100),
+    };
+}
+/** Exported for the unit tests, which use its keys (credentialKey) without a page to put a layer in. */
+class DesktopSession {
+    /**
+     * What a sign-in and a certificate are remembered under: the desktop; for a Hyper-V VM, its host, whose account
+     * and certificate they are, the same for all of its VMs.
+     */
+    get authKey() {
+        return this.spec.hyperv ? this.key.replace(/#hyperv:[^#]*$/, '#hyperv') : this.key;
+    }
+    /**
+     * Where a saved password is kept: under authKey, for a direct desktop the user it signs in as (see userScope), and
+     * whenever the desktop is reached through an RD Gateway, that gateway too (see gatewayScope), whether the gateway
+     * takes the desktop's sign-in or an account of its own: a password saved for one gateway (or for a connection
+     * without one) is never sent through a different gateway named for the same address without asking, and one saved
+     * for one user is never another profile's for the same address. The certificate and the "without NLA" decision
+     * stay keyed by authKey: those are the server's, whoever signs in, not the gateway's.
+     */
+    get credentialKey() {
+        return this.credentialKeyFor(this.user);
+    }
+    /** Where a password for `user` (see signsInAs) is kept for this desktop: its credentialKey, for that user. */
+    credentialKeyFor(user) {
+        return this.authKey + (0, desktops_1.userScope)(user) + (0, signin_1.gatewayScope)(this.spec.gateway);
+    }
+    /**
+     * Where a direct desktop that names its user kept its saved password before 0.5.6: under the address alone,
+     * whoever it was for (see adoptCredentials). Null for one that doesn't name a user: its key is still that one.
+     */
+    get formerCredentialKey() {
+        return this.user ? this.authKey + (0, signin_1.gatewayScope)(this.spec.gateway) : null;
+    }
+    /**
+     * `key`: see sessionKey(). `user`: who a direct desktop's saved password is for (see signsInAs), '' for any other.
+     * `who`: who it signs in as (its saved account's name, else `user`, or whoever its form signed in as instead): one
+     * desktop per key and user, since each user of a server (a Windows server's, xrdp's) has a session of their own
+     * there.
+     */
+    constructor(container, key, spec, user = '', who = user) {
+        this.key = key;
+        this.spec = spec;
+        this.user = user;
+        this.who = who;
+        /** The client frozen for the current connection attempt, independent of a pending profile change. */
+        this.client = null;
+        /** Whether the name overlay has already been offered for this visit to the pane. */
+        this.labelFocused = false;
+        this.state = 'connecting';
+        this.visible = false;
+        this.proxy = null;
+        this.ui = null;
+        /** The connection's log (Copy log): its first lines and its latest, however many the remote brings about. */
+        this.log = new sessionLog_1.SessionLog();
+        /** The log file written for a bug report, while the diagnostic log setting is on (see diagnosticLog.ts). */
+        this.diagnostics = null;
+        /** The PDU trace of the connection, while the diagnostic log is on (see pduTrace.ts): written as traceFile. */
+        this.trace = null;
+        this.traceFile = null;
+        /** Where this connection went (host:port), for the trace's resource attributes. */
+        this.traceDestination = '';
+        /** Stops watching the canvas for the trace. */
+        this.traceStop = null;
+        this.traceSaving = Promise.resolve();
+        /** What the remote display was last set to. */
+        this.remoteSize = null;
+        this.remote = null;
+        /** Plays the remote's sound, when the sound setting was on at connect. */
+        this.audio = null;
+        /** Captures the microphone for the remote, when the microphone setting was on at connect. */
+        this.mic = null;
+        /** Files through the clipboard (drop on the desktop, or copy on the remote). */
+        this.files = null;
+        /**
+         * The ways the clipboard goes with this connection: as it was set up (see clipboard.ts), narrowed when the settings
+         * narrow while it's connected; never widened again before it reconnects.
+         */
+        this.clipboard = 'off';
+        /**
+         * The narrowest clipboard asked for this desktop by another way of opening it while it was open here (another
+         * profile for the same desktop, say, which brings this one forward instead): this desktop's connections in this
+         * pane go no further until it is closed. Its reconnects carry it over to the session made in its place (see
+         * reopen), since the server can bring one about whenever it likes by dropping the connection.
+         */
+        this.clipboardCap = 'both';
+        /** Stops the sending of this computer's clipboard on this connection. */
+        this.stopSending = null;
+        /** The shared folders as drives on the remote (see drives.ts), when there were any at connect. */
+        this.drives = null;
+        /** Decodes H.264 for the graphics pipeline (IronRDP's WebCodecsH264Decoder), when this connection uses it. */
+        this.h264 = null;
+        /**
+         * No keyboard or mouse input goes to the remote (keys: see keyboard.ts; the mouse: a layer over the picture), and
+         * no clipboard either way (see pauseClipboard).
+         */
+        this.viewOnly = false;
+        /** The host's own desktop: the certificate its setup reported for this connection. */
+        this.pinnedCertificate = null;
+        /** Set when the proxy refused the server's certificate on the current connection attempt. */
+        this.certificateProblem = null;
+        /** Set when the desktop's RD Gateway refused the sign-in on the current connection attempt: what it said. */
+        this.gatewayRefused = null;
+        /** Set when the proxy stopped at a server without Network Level Authentication on the current connection attempt. */
+        this.withoutNla = false;
+        /**
+         * Set when the proxy let the current attempt's server on without Network Level Authentication (see
+         * checkWithoutNla): signing in there sends it the password itself, not a proof of it.
+         */
+        this.plainSignIn = false;
+        /**
+         * "Send the password anyway" was answered just now (see refusedWithoutNla): the server that answers the next
+         * attempt may have the password, and the permission is remembered with its certificate (see holdWithoutNla).
+         */
+        this.sendAnyway = false;
+        /** The connection-status indicator, made the first time it shows. */
+        this.indicator = null;
+        /** How the pictures come (for the indicator): the graphics pipeline, bitmaps, or IronRDP's choice. */
+        this.graphics = '';
+        /** "What does this mean?" under a message (see status()): opens help about it. */
+        this.onHelp = null;
+        /**
+         * Whether the desktop's pane is the one the user is in (see RemoteDesktopService.showsInFront): only then does a
+         * question take the keyboard as it shows (see status()), and only then does a focus that was waiting for a moment
+         * (see focusSoon) go ahead. Its pane's focus hands it over later.
+         */
+        this.inFront = () => true;
+        /** Keys this desktop was sent and not yet let go of (by `code`): see RemoteDesktopService.broadcastKey. */
+        this.keysDown = new Map();
+        this.reclaimFocus = (event) => {
+            if (!this.visible) {
+                return;
+            }
+            if (!this.overlay.contains(event.target)) {
+                this.focusSoon();
+                return;
+            }
+            // The focus came to the desktop while its pane isn't the one the user is in: IronRDP's canvas takes it as the
+            // pointer passes over it (its `mouseenter`), without a click, and with it the keys typed and this computer's
+            // clipboard (its monitor follows the focus). It goes back where it came from. A click hands it over still:
+            // Tabby makes the pane the one in front on the click, and the pane's focus gives the desktop the keyboard. (The
+            // layer's own fields and buttons, a sign-in form's, send nothing anywhere until they are used.)
+            if ((0, rdpClient_1.isRDPElement)(event.target) && !this.inFront()) {
+                this.letGo(event.relatedTarget);
+            }
+        };
+        this.disposers = [];
+        this.connectionDisposers = [];
+        this.disposed = new Promise(resolve => { this.markDisposed = resolve; });
+        this.overlay = document.createElement('div');
+        this.overlay.className = 'trd-overlay';
+        this.overlay.innerHTML = `
+            <div class="trd-host"></div>
+            <div class="trd-view-only" title="View only: no keyboard or mouse input goes to the remote desktop, and no clipboard either way"></div>
+            <div class="trd-mic"><i class="fas fa-microphone"></i></div>
+            <div class="trd-osd"></div>
+            <div class="trd-status"><div class="trd-status-text"></div><div class="trd-status-actions"></div><a class="trd-status-help">What does this mean?</a></div>`;
+        this.host = this.overlay.querySelector('.trd-host');
+        this.statusEl = this.overlay.querySelector('.trd-status');
+        if (getComputedStyle(container).position === 'static') {
+            container.style.position = 'relative';
+        }
+        container.appendChild(this.overlay);
+        // IronRDP only sends keys while its element has focus, but Tabby re-focuses the terminal
+        // (asynchronously) whenever the pane is focused, including on a click into the pane. See
+        // setVisible(): the terminal can't take focus while the desktop shows; this catches the rest.
+        this.container = container;
+        container.addEventListener('focusin', this.reclaimFocus, true);
+        this.overlay.addEventListener('mousedown', () => this.focusDesktop());
+        // View only: the layer takes the mouse, so the wheel scrolls an actual-size picture instead of the remote.
+        this.overlay.querySelector('.trd-view-only').addEventListener('wheel', event => {
+            const wheel = event;
+            this.remoteElement()?.shadowRoot?.querySelector('.screen-wrapper')?.scrollBy(wheel.deltaX, wheel.deltaY);
+        }, { passive: true });
+    }
+    /** Notes a key sent to this desktop as held, or let go. */
+    noteKey(type, init) {
+        if (type === 'keydown' && init.code) {
+            this.keysDown.set(init.code, init);
+        }
+        else if (type === 'keyup' && init.code) {
+            this.keysDown.delete(init.code);
+        }
+    }
+    /**
+     * Lets go of every key still held on this desktop. For when their keyups won't reach it: view only coming on, or
+     * typing into all going off, by a shortcut whose modifiers are down at that moment, or the user leaving its pane
+     * by one (see RemoteDesktopService.letGoUnlessInFront). They would stay down there. Sent through IronRDP's
+     * component, which takes a key sent this way whether or not it has the focus.
+     */
+    releaseKeys() {
+        for (const [code, init] of [...this.keysDown]) {
+            this.keysDown.delete(code);
+            try {
+                this.ui?.sendKeyboardEvent(new KeyboardEvent('keyup', { key: init.key, code, location: init.location, cancelable: true }));
+            }
+            catch (e) {
+                this.log.push(`keys: ${code} not released: ${e?.message ?? e}`);
+            }
+        }
+    }
+    setViewOnly(viewOnly) {
+        this.viewOnly = viewOnly;
+        if (viewOnly) {
+            this.clearClipboardToast();
+        }
+        this.ui?.setReadOnly?.(viewOnly);
+        this.pauseClipboard();
+        this.overlay.classList.toggle('trd-view-only-on', viewOnly);
+        this.log.push(`view only: ${viewOnly ? 'on' : 'off'}`);
+    }
+    /**
+     * No clipboard goes either way in view only. IronRDP's component pauses its clipboard for it: what this computer
+     * offered is withdrawn if it is still the latest on the remote's clipboard, and what the remote copies is dropped
+     * (setUpClipboard leaves out the clipboard of a component that can't). FreeRDP's clipboard pauses itself (see
+     * freerdpClipboard.ts), and files don't go meanwhile (see FileTransfer).
+     */
+    pauseClipboard() {
+        if (typeof this.ui?.setClipboardPaused !== 'function') {
+            return;
+        }
+        const viewOnly = this.viewOnly;
+        Promise.resolve(this.ui.setClipboardPaused(viewOnly)).catch((e) => {
+            this.log.push(`clipboard: not ${viewOnly ? 'paused' : 'resumed'} for view only: ${e?.backtrace?.() ?? e?.message ?? e}`);
+        });
+    }
+    /** Shows which desktop this is, for a moment (see osd.ts). */
+    flashLabel(name, sub, settings) {
+        const osd = this.overlay.querySelector('.trd-osd');
+        (0, osd_1.renderOsd)(osd, name, sub, settings);
+        osd.classList.add('trd-shown');
+        clearTimeout(this.labelTimer);
+        this.labelTimer = setTimeout(() => osd.classList.remove('trd-shown'), settings.seconds * 1000);
+    }
+    remoteElement() {
+        return this.host.querySelector('iron-remote-desktop') ?? this.host.querySelector('.trd-freerdp');
+    }
+    /** The remote frame, at the remote resolution, for either client. */
+    canvas() {
+        return this.remoteElement()?.shadowRoot?.querySelector('canvas') ?? null;
+    }
+    /** Whether the focus is on the desktop: IronRDP's component, its sign-in form, a question's buttons. */
+    holdsFocus() {
+        return this.overlay.contains(document.activeElement);
+    }
+    /**
+     * Takes the focus from the desktop, if it has it, back to `to` (where it came from) when that is still there to
+     * take it, or else to nothing. On IronRDP's component it is its canvas, in the component's shadow root, that has
+     * it, and has to let go. The keys held on the remote stay held: IronRDP lets go of them as the window loses the
+     * focus or the pointer leaves the canvas, not as the canvas loses the focus. Where the focus goes back to the
+     * desktop in front (the pointer passed over this one), their keyups still come from there, copied when typing
+     * into all; where the user left the pane, they don't, and the keys are let go of (see
+     * RemoteDesktopService.letGoUnlessInFront).
+     */
+    letGo(to) {
+        const active = document.activeElement;
+        if (!active || !this.overlay.contains(active)) {
+            return;
+        }
+        const back = to;
+        if (typeof back?.focus === 'function' && back.isConnected !== false && !this.overlay.contains(back)) {
+            back.focus({ preventScroll: true });
+        }
+        if (this.overlay.contains(document.activeElement)) {
+            ;
+            (active.shadowRoot?.activeElement ?? active).blur();
+        }
+    }
+    /**
+     * Focuses the remote desktop in a moment, if it is still in the pane the user is in then (see inFront). `visible`
+     * stays true in a tab in the background, and a focus that was waiting (a retry, or Tabby's re-focus of the terminal
+     * taken back) mustn't pull the keyboard, and this computer's clipboard with it, away from where the user went.
+     */
+    focusSoon(attempts, delay = 0) {
+        setTimeout(() => this.visible && this.inFront() && this.focusDesktop(attempts), delay);
+    }
+    /**
+     * Shows or hides the desktop layer. While it shows, the terminal's input textarea is disabled so
+     * nothing can focus it: keystrokes can't leak into the shell underneath, and Tabby's re-focus of
+     * the terminal becomes a no-op.
+     */
+    setVisible(visible) {
+        this.visible = visible;
+        if (this.ui instanceof freerdpView_1.FreeRDPView) {
+            this.ui.setVisibility(visible);
+        }
+        this.overlay.style.display = visible ? '' : 'none';
+        (0, hostCompat_1.terminalInputs)(this.container).forEach(input => {
+            input.disabled = visible;
+        });
+        if (visible) {
+            this.focusSoon();
+        }
+    }
+    /**
+     * Shows a message over the desktop (empty: none), with buttons; with buttons the last picture is dimmed. `help`:
+     * with a "What does this mean?" link, for messages that end the connection.
+     */
+    status(msg, actions = [], help = false) {
+        this.log.push(`${new Date().toISOString()} ${msg}`);
+        this.statusEl.querySelector('.trd-status-text').textContent = msg;
+        const link = this.statusEl.querySelector('.trd-status-help');
+        link.style.display = help && this.onHelp ? '' : 'none';
+        link.onclick = () => this.onHelp?.(msg);
+        this.statusEl.querySelector('.trd-status-actions').replaceChildren(...actions.map(action => {
+            const button = document.createElement('button');
+            button.className = action.default ? 'btn btn-primary trd-status-default' : 'btn btn-secondary';
+            button.textContent = action.label;
+            button.addEventListener('click', () => action.run());
+            return button;
+        }));
+        this.statusEl.style.display = msg || actions.length ? '' : 'none';
+        this.overlay.classList.toggle('trd-dim', actions.length > 0);
+        // Not where another pane is in front: the remote decides when a question comes, and the keyboard stays where the
+        // user went (a background tab's buttons can take it: Tabby keeps those in the page, off screen). The pane's
+        // focus brings it to the default answer once the user goes there.
+        if (this.visible && actions.some(a => a.default) && this.inFront()) {
+            this.focusDesktop();
+        }
+    }
+    onDispose(f) {
+        this.disposers.push(f);
+    }
+    onConnectionEnd(f) {
+        this.connectionDisposers.push(f);
+    }
+    /** Clipboard retry feedback has its own notice so it can coexist with a remote file offer. */
+    showClipboardToast(text, actions = [], hideAfter = 6000) {
+        this.clearClipboardToast();
+        const toast = (0, fileTransfer_1.createDesktopToast)(text, actions, () => this.clearClipboardToast());
+        toast.classList.add('trd-clipboard-toast');
+        this.overlay.appendChild(toast);
+        this.clipboardToast = toast;
+        if (hideAfter) {
+            this.clipboardToastTimer = setTimeout(() => this.clearClipboardToast(), hideAfter);
+        }
+    }
+    clearClipboardToast() {
+        clearTimeout(this.clipboardToastTimer);
+        this.clipboardToastTimer = undefined;
+        this.clipboardToast?.remove();
+        this.clipboardToast = undefined;
+    }
+    /** Release browser resources and references to one backend, including when its WASM has trapped. */
+    endConnection(keepPicture = true) {
+        const clean = (f) => {
+            try {
+                f();
+            }
+            catch (error) {
+                this.log.push(`cleanup: ${error?.message ?? error}`);
+            }
+        };
+        let picture = keepPicture ? this.host.querySelector('.trd-last-frame') : null;
+        // Preserve the dimmed disconnect picture as plain pixels, without the component's backend or listeners.
+        clean(() => {
+            const frame = keepPicture ? this.canvas() : null;
+            if (!frame?.width || !frame.height) {
+                return;
+            }
+            const copy = document.createElement('canvas');
+            copy.width = frame.width;
+            copy.height = frame.height;
+            copy.className = 'trd-last-frame';
+            const rect = frame.getBoundingClientRect();
+            copy.style.width = `${rect.width || frame.width}px`;
+            copy.style.height = `${rect.height || frame.height}px`;
+            const ctx = copy.getContext('2d');
+            if (ctx) {
+                ctx.drawImage(frame, 0, 0);
+                picture = copy;
+            }
+        });
+        clean(() => this.traceStop?.());
+        this.traceStop = null;
+        this.trace?.local('plugin', 'Connection.Ended');
+        clean(() => { void this.saveTrace(); });
+        this.connectionDisposers.splice(0).forEach(clean);
+        clean(() => this.indicator?.setActive(false));
+        clean(() => this.ui?.shutdown());
+        // Removing the component stops its clipboard loop and removes its global listeners.
+        clean(() => this.host.replaceChildren(...picture ? [picture] : []));
+        this.ui = null;
+        this.stopSending = null;
+        this.pendingClipboardCopy = undefined;
+        clean(() => this.clearClipboardToast());
+        clean(() => this.audio?.close());
+        this.audio = null;
+        clean(() => this.h264?.close());
+        this.h264 = null;
+        clean(() => this.mic?.close());
+        this.mic = null;
+        clean(() => this.files?.dispose());
+        this.files = null;
+        clean(() => this.drives?.dispose());
+        this.drives = null;
+        this.remoteSize = null;
+    }
+    /** Focuses the remote desktop. IronRDP reveals its canvas asynchronously, so retry for about half a second. */
+    focusDesktop(attempts = 30) {
+        // While the sign-in form shows, it is what takes focus back (the user name, or the password once filled).
+        const signin = this.overlay.querySelector('.trd-signin form');
+        if (signin) {
+            if (!signin.contains(document.activeElement)) {
+                const user = signin.querySelector('[name=username]');
+                (user.value ? signin.querySelector('[name=password]') : user).focus();
+            }
+            return;
+        }
+        // A question with a default answer (see StatusAction.default) keeps the focus on it, so Enter picks that.
+        const answer = this.statusEl.querySelector('.trd-status-default');
+        if (answer) {
+            if (document.activeElement !== answer) {
+                answer.focus();
+            }
+            return;
+        }
+        const host = this.remoteElement();
+        this.canvas()?.focus();
+        if (host && document.activeElement !== host && attempts > 1 && this.visible) {
+            this.focusSoon(attempts - 1, 16);
+        }
+    }
+    dispose() {
+        this.markDisposed();
+        this.setVisible(false);
+        clearTimeout(this.labelTimer);
+        this.container.removeEventListener('focusin', this.reclaimFocus, true);
+        this.disposers.forEach(f => f());
+        this.endConnection(false);
+        this.proxy?.close();
+        this.overlay.remove();
+        void this.diagnostics?.close();
+        void this.saveTrace();
+    }
+    /**
+     * Writes the PDU trace next to the diagnostic log file, as OTLP/JSON (see PduTrace.toOtlp), for the user alone:
+     * at the end of each connection, when the desktop closes, and every two minutes meanwhile (see watchTrace).
+     * Writes go one after another.
+     */
+    saveTrace() {
+        const trace = this.trace;
+        const file = this.traceFile;
+        if (!trace || !file) {
+            return Promise.resolve();
+        }
+        const versions = process.versions;
+        const meta = {
+            pluginVersion: (0, updates_1.installedVersion)(), desktop: this.spec.name, destination: this.traceDestination, client: this.client ?? '',
+            graphics: this.graphics, platform: `${process.platform} ${os.release()}`, electron: versions.electron,
+        };
+        this.traceSaving = this.traceSaving.then(async () => {
+            try {
+                const json = JSON.stringify(trace.toOtlp(meta));
+                await fs.promises.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+                await fs.promises.writeFile(file, json, { mode: 0o600 });
+            }
+            catch (error) {
+                this.log.push(`pdu trace: not written: ${error?.message ?? error}`);
+            }
+        });
+        return this.traceSaving;
+    }
+}
+exports.DesktopSession = DesktopSession;
+/**
+ * A remote desktop per terminal pane (an SSH tab, or a local terminal running `ssh`), shown as a layer
+ * over that pane's terminal. Toggling hides the layer and returns to the console; the RDP session keeps
+ * running until disconnected or the pane closes. One desktop per remote account.
+ */
+let RemoteDesktopService = RemoteDesktopService_1 = class RemoteDesktopService {
+    constructor(app, targets, notifications, config, zone, profiles, help, selector, platform) {
+        this.app = app;
+        this.targets = targets;
+        this.notifications = notifications;
+        this.config = config;
+        this.zone = zone;
+        this.profiles = profiles;
+        this.help = help;
+        this.selector = selector;
+        this.platform = platform;
+        /** Emits whenever a pane's desktop is opened, shown, hidden, connected, ended or disconnected. */
+        this.changed$ = new rxjs_1.Subject();
+        this.sessions = new Map();
+        this.ironrdp = new ironrdp_1.IronRDPLoader(async () => {
+            const [factory, bytes] = await Promise.all([
+                importESM(vendor('iron-remote-desktop.js')).then(() => importESM(vendor('ironrdp-factory.js'))),
+                fs.promises.readFile(vendorFile('ironrdp_web_bg.wasm')),
+            ]);
+            return { module: await WebAssembly.compile(bytes), createBackend: factory.createBackend };
+        });
+        /** Whether the browser decodes H.264 (asked once). */
+        this.h264Support = null;
+        /** Desktops (session keys) where H.264 decoding failed: they connect without it until Tabby restarts. */
+        this.h264Failed = new Set();
+        /** When each desktop's video decoder was last taken back by the browser (see run()). */
+        this.h264Reclaimed = new Map();
+        /**
+         * Where each host stands as far as the key `desk` has there is concerned (see deskGeneration): a count that goes up
+         * each time that key is forgotten.
+         */
+        this.deskForgotten = new Map();
+        /** How many times `desk` was turned off, for every host (see deskGeneration). */
+        this.deskTurnedOff = 0;
+        /** Whether the passwords 0.5.0 saved for gateways' desktops were handed to forgetOnce (see gatewayPasswords). */
+        this.gatewayPasswordsAsked = false;
+        /**
+         * What the setup last found on each SSH host (by target key): GNOME, xrdp (and its port) or Windows. Kept for as
+         * long as Tabby runs; a Windows host is found out on the first connect there, which costs a failed setup.
+         */
+        this.ownDesktops = new Map();
+        /**
+         * Forgets the saved account of the pane's desktop and connects again, with the sign-in form. For xrdp above all:
+         * with a wrong password it shows its own login window rather than refusing, so the form never comes back.
+         */
+        this.askAgain = new WeakSet();
+        /** VMs found on SSH hosts (see vms.ts), by target key: when, and as desktops; and what the scans learnt of the host. */
+        this.vms = new Map();
+        this.lastUsed = new Map();
+        this.accountRevisions = new accountRevisions_1.AccountRevisions();
+        /** Each pane's `desk` requests, one at a time (see DeskGate). */
+        this.deskGates = new WeakMap();
+        /**
+         * Automatic reconnection after a desktop dropped, per pane: attempts so far and the pending timer. Kept while a
+         * reconnected desktop is up, until it has stayed up for STABLE_MS (see reconnectedUntilNow): one that drops again
+         * sooner goes on where the delays were, and they run out.
+         */
+        this.reconnects = new Map();
+        /**
+         * The desktops (session keys) the microphone was stopped for, by Stop in the header's microphone menu or the
+         * desktop's own menu. A server can end its connection whenever it likes, and the one made in its place would go by
+         * the setting again, so the stop holds for the desktop, reconnects included, however they come about, until it is
+         * turned back on in the desktop's menu. Kept in this window until it is closed: each Tabby window has its own.
+         */
+        this.microphoneStopped = new Set();
+        /** When each desktop's last note about its microphone was (see microphoneChanged). */
+        this.microphoneNoted = new WeakMap();
+        /** Split tabs where keys typed on one desktop go to all of them (see DesktopKeyboard). */
+        this.broadcast = new WeakSet();
+        /** How the pane's next connection to a GNOME desktop that's open elsewhere goes, when that was chosen already. */
+        this.openChoices = new Map();
+        /** Each pane's name for itself on hosts, for the note a take-over leaves there (see prepareRemoteDesktop). */
+        this.clients = new WeakMap();
+        // The settings also change without updateSettings: saved in another Tabby window, in Settings › Config file, or
+        // by config sync. Open desktops narrow their clipboard then too, as they do from here (see applyClipboard), and
+        // the microphone turned off stops at once there as well.
+        config.changed$.subscribe(() => this.sessions.forEach(session => {
+            this.applyClipboard(session);
+            this.applyMicrophone(session);
+        }));
+        config.changed$.subscribe(() => this.noteDesk());
+        config.ready$?.subscribe?.(() => this.migrateConfig());
+        config.changed$.subscribe(() => this.migrateConfig());
+    }
+    /**
+     * Brings what older versions saved up to date; saves only when something changed.
+     *
+     * - Profiles an .rdp import made before imports set an account of their own (0.3 to 0.5) take their group's, or the
+     *   global, default saved account, and with it its saved password, to the address the file named; the same goes for
+     *   a gateway account, to the gateway it named, and for the kind (an xrdp one would get the password without NLA,
+     *   unasked). They get `account`, `gatewayAccount` and `kind` null, as imports now have (see importRdp), so they ask
+     *   and are Windows desktops whatever the defaults say. They are known by the shape the import gave them, which no
+     *   save in Tabby's profile editor has changed (it drops options equal to their defaults, an empty `via` among
+     *   them): the desktop icon, a domain, `via: ''`, and no option the import didn't set.
+     * - Gateway certificates remembered under a spelling other than the gateway's one form (0.5.0 kept capitals and a
+     *   trailing dot, see parseGateway) are consulted by nothing any more, and only fill the list: dropped. Not moved
+     *   to the gateway's form: such a spelling may be one a file chose, its certificate trusted on first use, unasked.
+     * - Passwords 0.5.0 saved for desktops reached through a gateway are forgotten, once in each store (see
+     *   gatewayPasswords).
+     */
+    migrateConfig() {
+        let changed = false;
+        const imported = new Set(['host', 'port', 'kind', 'username', 'domain', 'via', 'gateway', 'gatewayAccount']);
+        for (const p of this.config.store.profiles ?? []) {
+            const o = p?.type === targets_1.RDP_PROFILE_TYPE && p.icon === 'fas fa-desktop' ? p.options : null;
+            if (o && typeof o === 'object' && !('account' in o) && o.via === '' && typeof o.domain === 'string' && typeof o.host === 'string' &&
+                (o.gatewayAccount ?? '') === '' && (o.kind ?? 'windows') === 'windows' && Object.keys(o).every(k => imported.has(k))) {
+                o.account = null;
+                o.gatewayAccount = null;
+                o.kind = null;
+                changed = true;
+            }
+        }
+        const store = this.config.store.remoteDesktop;
+        const list = Array.isArray(store?.trustedCertificates) ? store.trustedCertificates : [];
+        const kept = list.filter((e) => {
+            const key = typeof e?.desktop === 'string' ? e.desktop : '';
+            if (!key.startsWith('gateway#')) {
+                return true;
+            }
+            // `gateway#<host>:<port>`, an IPv6 host without its brackets.
+            const address = key.slice('gateway#'.length);
+            const colon = address.lastIndexOf(':');
+            const host = address.slice(0, colon);
+            const gateway = colon > 0 ? (0, gateway_1.parseGateway)(`${host.includes(':') ? `[${host}]` : host}:${address.slice(colon + 1)}`) : null;
+            return !!gateway && `gateway#${gateway.host}:${gateway.port}` === key;
+        });
+        if (kept.length !== list.length) {
+            store.trustedCertificates = kept;
+            changed = true;
+        }
+        if (changed) {
+            this.config.save();
+        }
+        // Whatever the config says: its mark is the Vault's, and this computer's keychain keeps one of its own (see
+        // forgetOnce).
+        if (store && !this.gatewayPasswordsAsked) {
+            this.gatewayPasswordsAsked = true;
+            (0, signin_1.forgetOnce)(exports.GATEWAY_PASSWORDS_MARK, () => this.gatewayPasswords(), {
+                done: () => !!this.config.store.remoteDesktop?.gatewayPasswordsMigrated,
+                markDone: () => {
+                    this.config.store.remoteDesktop.gatewayPasswordsMigrated = true;
+                    this.config.save();
+                },
+            });
+        }
+    }
+    /**
+     * 0.5.0 kept the saved password of a desktop reached through an RD Gateway under the desktop's key alone, which is
+     * now the key of that address reached without one (passwords are kept for the way they go now, see gatewayScope):
+     * any desktop at that address without a gateway (a quick connect, another profile, an .rdp file naming it) would
+     * use it unasked. Forgotten, for each address a remote desktop profile or a desktop behind a host reaches through a
+     * gateway; the desktops there, with a gateway or without, ask once. Which keys those are, as the config says now:
+     * forgetOnce forgets them when the store of passwords is first used (a locked Vault then asks for its passphrase at
+     * a sign-in, as it would anyway), once in this computer's keychain, marked done there (GATEWAY_PASSWORDS_MARK), and
+     * once in the Vault, marked done in the config (`gatewayPasswordsMigrated`), which config sync takes to other
+     * computers with the Vault but not with their keychains. A part that can't be done (a Vault prompt cancelled, a
+     * keychain that doesn't answer) is tried again at the next use, and what it would forget isn't used meanwhile.
+     */
+    gatewayPasswords() {
+        const direct = new Set();
+        const behindHosts = new Set();
+        // A profile in a shape nothing reads is left out, rather than fail this: the work couldn't be done then, and no
+        // saved password at all would be used meanwhile (see forgetOnce).
+        const profiles = this.config.store.profiles;
+        for (const p of Array.isArray(profiles) ? profiles : []) {
+            if (p?.type !== targets_1.RDP_PROFILE_TYPE) {
+                continue;
+            }
+            // As Tabby opens it, its group's gateway included (as it is saved, should Tabby not resolve it).
+            let options = p.options;
+            try {
+                options = this.profiles.getConfigProxyForProfile(p).options;
+            }
+            catch { }
+            try {
+                const spec = options?.host ? (0, desktops_1.specOf)({ ...options, wake: undefined }) : null;
+                if (spec?.gateway && (0, gateway_1.parseGateway)(spec.gateway)) {
+                    (options.via ? behindHosts : direct).add(spec.id);
+                }
+            }
+            catch { }
+        }
+        for (const entry of this.configuredDesktops()) {
+            const spec = entry ? (0, desktops_1.specOf)(entry) : null;
+            if (spec?.gateway && (0, gateway_1.parseGateway)(spec.gateway)) {
+                behindHosts.add(spec.id);
+            }
+        }
+        // Behind every host: an entry's `via` doesn't say which host's key it is (see desktopEdited).
+        return key => {
+            const { desktopId } = (0, desktops_1.keyParts)(key);
+            return direct.has(desktopId) && (0, signin_1.isFor)(key, desktopId, { direct: true, scope: '' }) ||
+                behindHosts.has(desktopId) && (0, signin_1.isFor)(key, desktopId, { scope: '' });
+        };
+    }
+    /**
+     * The remote a desktop opened in the pane now is on: the pane's own, or in an SSH tab where `ssh` was typed at
+     * the prompt, the machine it went to (as for a local terminal running ssh), through the tab's host. Asks when it
+     * can't tell which, and whenever the ssh goes somewhere not chosen "from now on" from this host: the host is what
+     * says which ssh runs in its terminal, and could otherwise have a desktop of its choosing open in place of its own,
+     * unseen. Undefined: cancelled.
+     */
+    async remoteFor(pane) {
+        const own = await this.targets.targetOf(pane);
+        const nested = own && (0, ssh_1.isSSHTab)(pane) ? await this.targets.nestedSSH(pane).catch(() => []) : [];
+        if (!own || !nested.length) {
+            return own;
+        }
+        let chosen = nested[0];
+        let remember = false;
+        if (nested.length > 1 || !this.nestedChosen(own, chosen.cmd.destination)) {
+            // The tab's own connection first, so that Enter opens what the tab is connected to. A machine the host says
+            // ssh leads to opens this time only, unless the user says to open it at once from now on: a first choice
+            // is no consent to every later claim of the host's under that name.
+            const picked = await this.selector.show('Which remote desktop?', [
+                { name: own.label, description: 'this tab\'s own SSH connection', icon: 'fas fa-desktop', result: null },
+                ...nested.map(n => ({ name: n.cmd.destination, description: `ssh running in a terminal on ${own.label}`, icon: 'fas fa-desktop', result: { nested: n, remember: false } })),
+                ...nested.map(n => ({
+                    name: `${n.cmd.destination}, from now on`,
+                    description: `ssh running in a terminal on ${own.label}: opens at once from now on`,
+                    icon: 'fas fa-desktop',
+                    result: { nested: n, remember: true },
+                })),
+            ]).catch(() => undefined);
+            if (picked === undefined) {
+                return undefined;
+            }
+            if (!picked) {
+                return own;
+            }
+            chosen = picked.nested;
+            remember = picked.remember;
+        }
+        const target = await this.targets.nestedTarget(pane, chosen).catch(() => null);
+        // Remembered once it led somewhere: one the host couldn't resolve is no choice to repeat at once.
+        if (target && remember) {
+            this.chooseNested(own, chosen.cmd.destination);
+        }
+        return target ?? own;
+    }
+    /** Whether ssh to `destination`, typed on `outer`, was chosen there for a desktop before (`remoteDesktop.nestedSSH`). */
+    nestedChosen(outer, destination) {
+        const list = this.config.store.remoteDesktop?.nestedSSH;
+        return (Array.isArray(list) ? list : []).some((e) => e?.via === outer.key && e?.destination === destination);
+    }
+    /** Remembers the choice: from now on, ssh to `destination` alone in a console on `outer` opens its desktop at once. */
+    chooseNested(outer, destination) {
+        if (!this.nestedChosen(outer, destination)) {
+            const store = this.config.store.remoteDesktop;
+            store.nestedSSH = [...(Array.isArray(store.nestedSSH) ? store.nestedSSH : []), { via: outer.key, destination }];
+            this.config.save();
+        }
+    }
+    has(pane) {
+        this.prune();
+        return this.sessions.has(pane);
+    }
+    isVisible(pane) {
+        return !!this.sessions.get(pane)?.visible;
+    }
+    async toggle(pane) {
+        if (!this.isVisible(pane)) {
+            await this.showDesktop(pane);
+        }
+        else if (this.hasConsole(pane)) {
+            this.showConsole(pane);
+        }
+    }
+    /** Whether there is a console to switch to: not in a remote desktop tab, where the desktop is all there is. */
+    hasConsole(pane) {
+        return !(0, targets_1.isRDPTab)(pane);
+    }
+    /** Whether a desktop signs in with an account of its own: all but the host's own GNOME desktop. */
+    signsIn(spec) {
+        return spec.id !== desktops_1.OWN_DESKTOP || spec.kind !== 'gnome';
+    }
+    /** Whether the pane's desktop signed in with an account (which "Sign in again…" can replace). */
+    canSignInAgain(pane) {
+        const spec = this.sessions.get(pane)?.spec;
+        return !!spec && this.signsIn(spec);
+    }
+    async signInAgain(pane) {
+        const session = this.sessions.get(pane);
+        if (session && this.signsIn(session.spec)) {
+            await (0, signin_1.forgetCredentials)(session.credentialKey);
+            // With a saved account, the form asks for its password anew (the saved one stays until then).
+            this.askAgain.add(pane);
+            await this.reopen(pane, session.spec);
+        }
+    }
+    /**
+     * The desktops this pane's SSH host offers: its own, then those configured behind it, then the RDP profiles that go
+     * through its SSH profile. A remote desktop tab has just its own one.
+     */
+    desktopsOf(target) {
+        if (target.direct) {
+            return [target.direct];
+        }
+        // With their group's defaults (an account for the whole group), as Tabby resolves a profile when opening it.
+        const viaProfile = target.profileId
+            ? (this.config.store.profiles ?? []).filter((p) => p?.type === targets_1.RDP_PROFILE_TYPE && p.options?.host && p.options.via === target.profileId)
+                .map((p) => ({ ...this.profiles.getConfigProxyForProfile(p).options, name: p.name }))
+            : [];
+        const specs = (0, desktops_1.desktopsFor)(target, this.config.store.remoteDesktop?.desktops, this.ownDesktops.get(target.key), viaProfile, this.settings().clipboard);
+        // Found VMs come last, and not where a configured desktop has the same address.
+        const found = this.settings().discoverVMs ? this.vms.get(target.key)?.specs ?? [] : [];
+        return [...specs, ...found.filter(f => !specs.some(s => s.id === f.id))];
+    }
+    /**
+     * Looks for VMs with a desktop on the host (libvirt), unless it did in the last minute or the setting is off.
+     * Resolves when the list is up to date; menus wait a little for it, and show what they have.
+     */
+    discoverVMs(target) {
+        if (!this.settings().discoverVMs || target.direct || typeof target.exec !== 'function') {
+            return Promise.resolve();
+        }
+        const known = this.vms.get(target.key);
+        if (known?.scan) {
+            return known.scan;
+        }
+        if (known && Date.now() - known.at < 60000) {
+            return Promise.resolve();
+        }
+        const host = known?.host ?? { windows: this.ownDesktops.get(target.key)?.kind === 'windows' || undefined };
+        const scan = (0, vms_1.scanVMs)(target, host).then(found => {
+            this.vms.set(target.key, { at: Date.now(), specs: found.map(vms_1.vmSpec), host });
+            this.changed$.next();
+        }, () => {
+            // Not asked, rather than nothing found (the connection wasn't up yet, say): the next look asks again. A host
+            // that was asked and gave no usable answer (none in time, or far too much) waits its minute like any other.
+            this.vms.set(target.key, { at: target.isOpen() ? Date.now() : known?.at ?? 0, specs: known?.specs ?? [], host });
+        });
+        this.vms.set(target.key, { at: known?.at ?? 0, specs: known?.specs ?? [], scan, host });
+        return scan;
+    }
+    /**
+     * Whether the pane has a VM the host found open, for saveFoundDesktop to keep. Not one found on a machine reached
+     * with ssh typed in a host's console: desktops kept behind that machine's name, which is the host's word, would be
+     * offered in tabs connected to any host that goes by it (see viaMatches).
+     */
+    canSaveFoundDesktop(pane) {
+        const session = this.sessions.get(pane);
+        return !!session?.spec.found && !!session.remote && session.remote.via === undefined;
+    }
+    /** Keeps a found VM open in the pane among the host's desktops (`remoteDesktop.desktops`), under its name. */
+    saveFoundDesktop(pane) {
+        const session = this.sessions.get(pane);
+        const spec = session?.spec;
+        if (!session?.remote || !spec?.found || !this.canSaveFoundDesktop(pane)) {
+            return;
+        }
+        // Its kind stays the host's word, not a choice of the user's: an xrdp one still asks before signing in without
+        // Network Level Authentication (see xrdpUnasked), as it did when found.
+        const entry = spec.hyperv ? { name: spec.name, via: session.remote.label, hyperv: spec.hyperv }
+            : { name: spec.name, via: session.remote.label, host: spec.host, port: spec.port, kind: spec.kind, ...spec.kind === 'xrdp' ? { kindFromHost: true } : {}, ...spec.wake ? { wake: spec.wake } : {} };
+        this.config.store.remoteDesktop.desktops = [...this.configuredDesktops(), entry];
+        this.config.save();
+        this.changed$.next();
+        this.notifications.notice(`Saved "${spec.name}" to ${session.remote.label}'s desktops (Settings › Remote Desktop)`);
+    }
+    /** The desktop a plain toggle (hotkey, header, toolbar) opens for this target: the last one used there. */
+    defaultDesktop(target) {
+        const specs = this.desktopsOf(target);
+        return specs.find(s => s.id === this.lastUsed.get(target.key)) ?? specs[0];
+    }
+    /**
+     * The desktops of the pane's SSH host (from the last lookup) and the one a plain toggle acts on: the one
+     * the pane has open, else the host's default. `chosen`: whether one of the host's desktops is that one, known by
+     * its key, since a machine reached through the host has desktops of its own with the same ids (its own desktop's
+     * is `own`, as the host's is). Worked out once, for a menu to ask of each desktop it lists: a host can list
+     * hundreds of VMs, and the host's default is found among all its desktops.
+     */
+    choicesOf(pane) {
+        const target = this.targets.cached(pane);
+        const specs = target ? this.desktopsOf(target) : [];
+        const current = this.desktopOf(pane) ?? (target ? this.defaultDesktop(target) : null);
+        const key = this.sessions.get(pane)?.key ?? (target && current ? (0, desktops_1.sessionKey)(target, current) : null);
+        return { specs, current, chosen: spec => !!target && (0, desktops_1.sessionKey)(target, spec) === key };
+    }
+    /** Whether the VMs found on the pane's host are listed only as far as MAX_VMS (see vms.ts): it may have more. */
+    vmsCut(pane) {
+        const target = this.targets.cached(pane);
+        return !!target && this.settings().discoverVMs && !!this.vms.get(target.key)?.host.cut;
+    }
+    /** "Send files…": picks files to paste there. */
+    sendFiles(pane) {
+        this.sessions.get(pane)?.files?.pickAndSend().catch(() => null);
+    }
+    canSendFiles(pane) {
+        const session = this.sessions.get(pane);
+        return session?.state === 'connected' && !!session.files;
+    }
+    pendingClipboardCopy(pane) {
+        return this.sessions.get(pane)?.pendingClipboardCopy?.();
+    }
+    /** Whether the pane's desktop is connected (and so can take files). */
+    isConnected(pane) {
+        return this.sessions.get(pane)?.state === 'connected';
+    }
+    /** Automatic is only for a connected desktop occupying the whole active tab, never a split (even maximized). */
+    singleDesktopVisible() {
+        const pane = (0, targets_1.desktopPaneOf)(this.app.activeTab);
+        return !!pane && !this.splitOf(pane) && this.isVisible(pane) && this.isConnected(pane);
+    }
+    /** The desktop this pane shows or has open, if any. */
+    desktopOf(pane) {
+        return this.sessions.get(pane)?.spec ?? null;
+    }
+    /** The saved profile, or the tab's own profile for a quick connection that has not been saved. */
+    clientProfile(pane) {
+        if (!(0, targets_1.isRDPTab)(pane)) {
+            return null;
+        }
+        return (this.config.store.profiles ?? []).find((p) => p?.type === targets_1.RDP_PROFILE_TYPE && p.id && p.id === pane.profile?.id) ?? pane.profile;
+    }
+    effectiveClient(override, hyperv = false) {
+        const own = (0, rdpClient_1.ownRDPClient)(override), preferred = own ?? this.settings().client;
+        return !own && (hyperv || preferred === 'freerdp' && !(0, freerdpWasm_1.hasFreeRDPWasm)()) ? 'ironrdp' : preferred;
+    }
+    /** The profile's next-connection choice, with the currently running client shown separately. */
+    rdpClientChoice(pane) {
+        const profile = this.clientProfile(pane);
+        if (!profile) {
+            return null;
+        }
+        const session = this.sessions.get(pane);
+        return {
+            value: (0, rdpClient_1.ownRDPClient)(this.profiles.getConfigProxyForProfile(profile).options?.client) ?? null,
+            default: this.effectiveClient(undefined, !!session?.spec.hyperv),
+            active: session && session.state !== 'ended' ? session.client : null,
+        };
+    }
+    /** Save this profile's override without interrupting it; reconnect only when explicitly chosen. */
+    async setRDPClient(pane, value) {
+        const profile = this.clientProfile(pane);
+        if (!profile) {
+            return;
+        }
+        const selected = (0, rdpClient_1.ownRDPClient)(value) ?? '';
+        const options = profile.options ?? (profile.options = {});
+        const before = options.client;
+        options.client = selected; // An explicit empty value follows the global setting, even under group defaults.
+        try {
+            await this.config.save();
+        }
+        catch (error) {
+            if (options.client === selected) {
+                if (before === undefined) {
+                    delete options.client;
+                }
+                else {
+                    options.client = before;
+                }
+            }
+            this.notifications.error(`The RDP client could not be saved: ${error?.message ?? error}`);
+            return;
+        }
+        if (options.client !== selected) {
+            return;
+        }
+        if (pane.profile?.options) {
+            pane.profile.options.client = selected;
+        }
+        this.changed$.next();
+        const session = this.sessions.get(pane);
+        const next = this.effectiveClient(selected, !!session?.spec.hyperv);
+        if (!session || session.state === 'ended' || session.client === next) {
+            return;
+        }
+        const { response } = await this.platform.showMessageBox({
+            type: 'warning',
+            message: `Use ${rdpClient_1.RDP_CLIENT_LABELS[next]} for ${profile.name}?`,
+            detail: 'The choice is saved for this profile. Reconnect to apply it now, or keep the current session until its next connection.',
+            buttons: ['Reconnect to apply', 'Keep current session'],
+            defaultId: 1,
+            cancelId: 1,
+        });
+        // The tab may have closed, reconnected, or changed its choice again while the dialog was open.
+        const current = this.rdpClientChoice(pane);
+        if (response === 0 && this.sessions.get(pane) === session && current && (current.value ?? current.default) === next) {
+            await this.reopen(pane, session.spec);
+        }
+    }
+    /** How far the clipboard of the pane's desktop was narrowed while it was open (DesktopSession.clipboardCap). */
+    clipboardCapOf(pane) {
+        return this.sessions.get(pane)?.clipboardCap ?? 'both';
+    }
+    /** `remoteDesktop.accounts`: the saved accounts desktops can sign in with (see accounts.ts). */
+    accounts() {
+        return (0, accounts_1.accountsOf)(this.config.store.remoteDesktop);
+    }
+    accountCurrent(key, name, revision) {
+        const account = this.accounts().find(a => (0, accounts_1.accountKey)(a.id) === key);
+        return !!account && (0, accounts_1.signInName)(account) === name && (account.credentialRevision ?? '') === revision && this.accountRevisions.current(account.id, revision);
+    }
+    /**
+     * The desktops that sign in with a saved account, or sign in to their RD Gateway with it: configured ones behind
+     * SSH hosts, and RDP profiles (their own choice, or their profile group's default when they make none). Each comes
+     * with what opens its editor.
+     */
+    accountUses(id) {
+        // Names as text whatever the config holds (see entryText): the accounts list and the question before removing
+        // one show them all.
+        const desktops = this.configuredDesktops().flatMap((d, i) => (0, desktops_1.isDesktopEntry)(d) && (d.account === id || d.gatewayAccount === id) ? [{ name: (0, desktops_1.entryText)(d).name, desktopIndex: i }] : []);
+        const profiles = (this.config.store.profiles ?? [])
+            .filter((p) => {
+            if (p?.type !== targets_1.RDP_PROFILE_TYPE) {
+                return false;
+            }
+            const options = this.profiles.getConfigProxyForProfile(p).options;
+            return options?.account === id || options?.gatewayAccount === id;
+        })
+            .map((p) => ({ name: (0, desktops_1.configText)(p.name) || (0, desktops_1.configText)(p.options?.host), profileId: (0, desktops_1.configText)(p.id) || undefined }));
+        return [...desktops, ...profiles];
+    }
+    /**
+     * Adds a saved account (no id) or changes one. `password`: the new one for the keychain; undefined keeps what is
+     * there. A new user name or domain without a new password drops the old password: it was for the old account.
+     * Returns the account's id, and the keychain's complaint if the password couldn't be saved.
+     */
+    async saveAccount(account, password) {
+        const list = this.accounts();
+        const old = list.find(a => a.id === account.id);
+        const entry = {
+            id: old?.id ?? (0, accounts_1.newAccountId)(list),
+            name: account.name.trim() || (0, accounts_1.signInName)(account),
+            username: account.username.trim(),
+            ...account.domain?.trim() ? { domain: account.domain.trim() } : {},
+        };
+        let revision;
+        try {
+            revision = this.accountRevisions.change(entry.id);
+        }
+        catch (error) {
+            return { id: entry.id, keychainError: error?.message ?? String(error) };
+        }
+        entry.credentialRevision = revision;
+        // Invalidate before any store await. Keep the old sign-in name until changing its password succeeds.
+        if (old) {
+            this.config.store.remoteDesktop.accounts = list.map(a => a.id === old.id ? { ...a, credentialRevision: revision } : a);
+            await this.config.save();
+        }
+        const current = () => this.accountRevisions.current(entry.id, revision) && (!old || this.accounts().some(a => a.id === entry.id && a.credentialRevision === revision));
+        // The password first: a new user name must not be written while the old password (for the old name) stays, nor
+        // a new password reported as saved when the store refused it.
+        let keychainError;
+        if (password !== undefined && password !== '') {
+            await (0, signin_1.saveCredentialsIf)((0, accounts_1.accountKey)(entry.id), { username: (0, accounts_1.signInName)(entry), password }, current, `saved account ${entry.name}`).catch(e => { keychainError = String(e?.message ?? e); });
+        }
+        else if (old && (0, accounts_1.signInName)(old) !== (0, accounts_1.signInName)(entry)) {
+            await (0, signin_1.forgetCredentialsIf)((0, accounts_1.accountKey)(entry.id), current).catch(e => { keychainError = `the old password couldn't be removed: ${e?.message ?? e}`; });
+        }
+        if (!current()) {
+            return { id: entry.id, keychainError: 'The account changed again while this edit was being saved. The newer change was kept.' };
+        }
+        if (keychainError && !old) {
+            // Not added at all: a retry would otherwise make a second account.
+            return { id: entry.id, keychainError: `${keychainError}. The account wasn't added` };
+        }
+        if (keychainError && old && (0, accounts_1.signInName)(old) !== (0, accounts_1.signInName)(entry)) {
+            // The sign-in name stays as it was; the account's name can still change.
+            entry.username = old.username;
+            if (old.domain) {
+                entry.domain = old.domain;
+            }
+            else {
+                delete entry.domain;
+            }
+        }
+        const now = this.accounts();
+        this.config.store.remoteDesktop.accounts = old ? now.map(a => a.id === old.id ? entry : a) : [...now, entry];
+        await this.config.save();
+        this.changed$.next();
+        return { id: entry.id, keychainError };
+    }
+    /** A desktop form's "New account…": saves it and hands it back for the form's list. */
+    async addAccountFromForm(input) {
+        const { id, keychainError } = await this.saveAccount({ name: input.name, username: input.username, domain: input.domain }, input.password);
+        if (keychainError) {
+            throw new Error(keychainError);
+        }
+        return this.accounts().find(a => a.id === id);
+    }
+    /** Whether a password is saved for the account; 'unknown' while the Vault is locked (it isn't unlocked for this). */
+    accountHasPassword(id) {
+        return (0, signin_1.hasCredentials)((0, accounts_1.accountKey)(id));
+    }
+    /** "Remove…" on a saved account: asks first, naming the desktops that use it. Resolves true when removed. */
+    async confirmRemoveAccount(id) {
+        const account = this.accounts().find(a => a.id === id);
+        if (!account) {
+            return false;
+        }
+        const uses = this.accountUses(id);
+        const { response } = await this.platform.showMessageBox({
+            type: 'warning',
+            message: `Remove the account "${account.name}"?`,
+            detail: `${(0, accounts_1.signInName)(account)}. Its saved password is removed too. ` + (uses.length
+                ? `${uses.length === 1 ? 'One desktop uses' : `${uses.length} desktops use`} it and will ask for an account when connecting: ${uses.map(u => u.name).join(', ')}.`
+                : 'No desktop uses it.'),
+            buttons: ['Remove', 'Keep'],
+            defaultId: 1,
+            cancelId: 1,
+        });
+        if (response !== 0) {
+            return false;
+        }
+        try {
+            await this.removeAccount(id);
+            return true;
+        }
+        catch (error) {
+            this.notifications.error(`The account could not be fully removed: ${error?.message ?? error}`);
+            return false;
+        }
+    }
+    /** Removes a saved account and its password; desktops that used it go back to asking. */
+    async removeAccount(id) {
+        const revision = this.accountRevisions.change(id);
+        const store = this.config.store.remoteDesktop;
+        store.accounts = this.accounts().filter(a => a.id !== id);
+        if (this.configuredDesktops().some(d => (0, desktops_1.isDesktopEntry)(d) && (d.account === id || d.gatewayAccount === id))) {
+            store.desktops = this.configuredDesktops().map(d => {
+                if (!(0, desktops_1.isDesktopEntry)(d)) {
+                    return d;
+                }
+                const rest = { ...d };
+                if (rest.account === id) {
+                    delete rest.account;
+                }
+                // Keep the gateway's credentials separate after its saved account is removed.
+                if (rest.gatewayAccount === id) {
+                    rest.gatewayAccount = accounts_1.ASK_GATEWAY_ACCOUNT;
+                }
+                return rest;
+            });
+        }
+        // Null rather than '': '' takes the group's default account, should there be one, where the profile is to ask.
+        for (const profile of this.config.store.profiles ?? []) {
+            if (profile?.type === targets_1.RDP_PROFILE_TYPE && profile.options?.account === id) {
+                profile.options.account = null;
+            }
+            if (profile?.type === targets_1.RDP_PROFILE_TYPE && profile.options?.gatewayAccount === id) {
+                profile.options.gatewayAccount = accounts_1.ASK_GATEWAY_ACCOUNT;
+            }
+        }
+        // Group and global defaults keep separate gateway authentication for their inheriting profiles, too.
+        const defaults = [this.config.store.profileDefaults, ...(this.config.store.groups ?? []).map((group) => group?.defaults)];
+        for (const entry of defaults) {
+            const options = entry?.[targets_1.RDP_PROFILE_TYPE]?.options;
+            if (options?.account === id) {
+                options.account = '';
+            }
+            if (options?.gatewayAccount === id) {
+                options.gatewayAccount = accounts_1.ASK_GATEWAY_ACCOUNT;
+            }
+        }
+        await this.config.save();
+        this.changed$.next();
+        await (0, signin_1.forgetCredentialsIf)((0, accounts_1.accountKey)(id), () => this.accountRevisions.current(id, revision)).catch(e => this.notifications.error(`The account is removed, but its password could not be: ${e?.message ?? e}`));
+    }
+    /** `remoteDesktop.desktops`: the desktops configured behind SSH hosts. */
+    configuredDesktops() {
+        const list = this.config.store.remoteDesktop?.desktops;
+        return Array.isArray(list) ? [...list] : [];
+    }
+    /** "Add a desktop behind <host>…": asks over the pane, saves it to the config, and opens it. */
+    async addDesktop(pane) {
+        const target = await this.targets.targetOf(pane);
+        if (!target) {
+            this.notifications.error('No SSH connection found in this terminal');
+            return;
+        }
+        if (this.isVisible(pane)) {
+            this.showConsole(pane);
+        }
+        // The resolved hostname, so a profile tab and a plain `ssh` to that machine both offer it.
+        const hostname = (0, desktops_1.keyFields)(target.key).host;
+        const entry = await (0, desktopForm_1.askDesktop)(pane.element.nativeElement, {
+            title: `Add a desktop reached through ${target.label}`,
+            action: 'Add and open',
+            accounts: this.accounts(),
+            addAccount: input => this.addAccountFromForm(input),
+            entry: { via: hostname, host: '127.0.0.1', port: 3389 },
+            check: e => this.addressTaken(e, -1),
+            clipboard: this.settings().clipboard,
+        });
+        if (!entry) {
+            pane.frontend?.focus();
+            return;
+        }
+        this.config.store.remoteDesktop.desktops = [...this.configuredDesktops(), entry];
+        this.config.save();
+        this.changed$.next();
+        await this.showDesktop(pane, (0, desktops_1.desktopIdOf)(entry));
+    }
+    /** Another entry for the same host already has this address (desktops are told apart by it). */
+    addressTaken(entry, index) {
+        const id = (0, desktops_1.desktopIdOf)(entry);
+        // As text: an edited entry keeps a `via` the form doesn't ask for, and other entries hold whatever the config does.
+        const via = (0, desktops_1.configText)(entry.via).trim().toLowerCase();
+        const taken = this.configuredDesktops().some((d, i) => i !== index && (0, desktops_1.isDesktopEntry)(d) && (0, desktops_1.desktopIdOf)(d) === id && (0, desktops_1.configText)(d.via).trim().toLowerCase() === via);
+        return taken ? `There is already a desktop at ${id} behind ${(0, desktops_1.configText)(entry.via)}.` : null;
+    }
+    /**
+     * "Edit a desktop": the same form, over the pane, filled in. A new address takes what is kept for the desktop along
+     * (see desktopEdited); a new user name drops the saved password, which was for the old one. Open sessions keep running.
+     */
+    async editDesktop(pane, index) {
+        if (!this.configuredDesktops()[index]) {
+            return;
+        }
+        if (this.isVisible(pane)) {
+            this.showConsole(pane);
+        }
+        await this.editDesktopIn(pane.element.nativeElement, index);
+        pane.frontend?.focus();
+    }
+    /** What a desktop's `via` can name: the SSH profiles' names and hosts (see viaMatches), for the form to suggest. */
+    async sshHosts() {
+        const profiles = await this.profiles.getProfiles().catch(() => []);
+        const names = profiles.filter((p) => p.type === 'ssh' && !p.isTemplate)
+            .flatMap((p) => [p.name?.replace(/\s*\(\.ssh\/config\)$/, ''), p.options?.host].filter(Boolean));
+        return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+    }
+    /** "Edit a desktop" with the form over any element (a pane, or the settings page). */
+    async editDesktopIn(host, index, askVia = false) {
+        const old = this.configuredDesktops()[index];
+        if (!(0, desktops_1.isDesktopEntry)(old)) {
+            return;
+        }
+        const { name, via } = (0, desktops_1.entryText)(old);
+        const entry = await (0, desktopForm_1.askDesktop)(host, {
+            title: `Edit ${name}${askVia || !via ? '' : ` (behind ${via})`}`,
+            action: 'Save',
+            accounts: this.accounts(),
+            addAccount: input => this.addAccountFromForm(input),
+            hosts: askVia ? await this.sshHosts() : undefined,
+            entry: old,
+            check: e => this.addressTaken(e, index),
+            clipboard: this.settings().clipboard,
+        });
+        // Compared with the entry as it is now: the config can change while the form shows.
+        const list = this.configuredDesktops();
+        if (!entry || list[index] !== old) {
+            return;
+        }
+        list[index] = entry;
+        this.config.store.remoteDesktop.desktops = list;
+        this.config.save();
+        this.changed$.next();
+        const accountChanged = (old.username ?? '') !== (entry.username ?? '') || (old.domain ?? '') !== (entry.domain ?? '') || (old.account ?? '') !== (entry.account ?? '');
+        await this.desktopEdited((0, desktops_1.desktopIdOf)(old), (0, desktops_1.desktopIdOf)(entry), accountChanged, false, { from: old.gateway, to: entry.gateway });
+    }
+    /**
+     * A desktop was edited (the edit form, or an RDP profile's settings): what is kept per desktop is keyed by its
+     * address, so a new address takes the saved password, its sharpness, its remembered certificate and the last-used
+     * choice along. (Should another machine answer at the new address, its certificate differs and the connection
+     * stops to ask, rather than trusting it silently as a first use.) Not the permission to sign in without Network
+     * Level Authentication: that was given to the server at the old address, and is asked for again. The saved password
+     * is the one of the desktop's way there, `gateways.from` (see gatewayScope): a new user name, domain or account, or
+     * another gateway (or none where there was one), drops it instead, since it was for the old one; a new address
+     * takes it along, through the same gateway. Another desktop at the old address reached another way (a direct
+     * profile next to one through a gateway) keeps its own, and what a desktop at the new address has stays its own.
+     * Where a desktop at the new address is known already (a certificate is remembered for it), the password doesn't
+     * move either, and the edited desktop asks: its certificate stays the one of the machine there, which then checks
+     * out, and the moved password would go to that machine unasked, a desktop of another host's or profile's perhaps.
+     * Behind a host, a password moves only along with the certificate remembered for its desktop, and is dropped
+     * without one (see moveCredentialsFor). `direct`: a direct desktop (`rdp#<id>` keys), otherwise one behind SSH
+     * hosts (`<ssh key>#<id>`): those of every host, since a desktop's `via` can name its host by an alias or a
+     * profile's name that its keys don't show. Each store of passwords has its part done on its own: one that can't be
+     * read now (Tabby's Vault locked and its prompt cancelled, the keychain not answering) keeps what it holds for the
+     * desktop as it was unused, until it can be read while this window is open (see forgetLater). That is said, of that
+     * store. After a new address the certificate stays at the old one as well as going along (below), whichever
+     * passwords stayed there.
+     *
+     * A direct desktop (an RDP profile, `users` given) keeps a password for each user at an address (see
+     * credentialKey), and other profiles can lead to the same address: its password goes as above only where it was
+     * for the user it signed in as before (`users.from`, see signsInAs), and only where no other profile (the edited
+     * one, `users.except`, aside) signs in with it; another user's, a profile's whose user is now another, stays for
+     * the profiles that still sign in as them. Its saved account, if it has one, is the account's, whatever the edit. Nor
+     * do the certificate, sharpness and "without NLA" decision leave an address another profile still leads to.
+     */
+    async desktopEdited(fromId, toId, accountChanged, direct, gateways, users) {
+        const scope = (0, signin_1.gatewayScope)(gateways.from);
+        const inUse = users ? this.directInUse(users.except) : null;
+        let waiting = [];
+        if (users && inUse) {
+            const which = { direct: true, user: (0, desktops_1.userScope)(users.from), owns: (c) => (0, desktops_1.isLoginOf)(c.username, users.from), scope, keep: inUse.keys };
+            // A profile that names no user keeps the address's password: a new domain or account drops it, as before.
+            if (users.from !== users.to || scope !== (0, signin_1.gatewayScope)(gateways.to) || accountChanged && !users.from) {
+                waiting = await (0, signin_1.forgetCredentialsFor)(fromId, which);
+            }
+            else if (fromId !== toId) {
+                waiting = await (0, signin_1.moveCredentialsFor)(fromId, toId, which, key => this.trustedCertificates().some(e => e.desktop === key));
+            }
+        }
+        else if (accountChanged || scope !== (0, signin_1.gatewayScope)(gateways.to)) {
+            waiting = await (0, signin_1.forgetCredentialsFor)(fromId, { direct, scope });
+        }
+        else if (fromId !== toId) {
+            // As they are when each password is looked at, not as they were before the stores were listed (a Vault's
+            // passphrase prompt takes as long as the user does, and a connection meanwhile may remember the certificate
+            // of the new address), and before the certificates move (below).
+            waiting = await (0, signin_1.moveCredentialsFor)(fromId, toId, { direct, scope }, key => this.trustedCertificates().some(e => e.desktop === key));
+        }
+        if (waiting.length) {
+            // Not said to be there: a store that can't be read doesn't tell what it holds.
+            this.notifications.info(`If a password was saved for this desktop before the change, ${this.passwordWaits(waiting)}`);
+        }
+        if (fromId === toId) {
+            return;
+        }
+        // Anchored on the key's parts, not an `endsWith('#'+fromId)`: a gateway pin (`gateway#…`) or a desktop whose
+        // id is a suffix of this one's isn't moved by mistake.
+        const moved = (key) => {
+            const { target, desktopId: id } = (0, desktops_1.keyParts)(key);
+            return id === fromId && (direct ? target === desktops_1.DIRECT_KEY : target !== desktops_1.DIRECT_KEY && target !== 'gateway');
+        };
+        const store = this.config.store.remoteDesktop;
+        // Another profile still leads to the old address: what is kept there stays for it, as well as going along.
+        const stays = !!inUse?.ids.has(fromId);
+        // The certificates go along and stay at the old address too. What is kept there still goes only to the machine
+        // it was saved for, and another machine answering there meets the certificate question rather than being
+        // trusted as a first use: the password of another desktop at that address, reached another way (a certificate
+        // belongs to the address, a password to the way there: see credentialKey), or one that a store which couldn't
+        // be read still has, found there again should this window close before it goes.
+        for (const list of ['desktopSharpness', 'trustedCertificates']) {
+            if (Array.isArray(store[list])) {
+                // What a desktop already has at the new address (one behind the same host, say) stays its own: the moved
+                // entry is dropped rather than put next to it, where either could be the one found.
+                const isMoved = (e) => typeof e?.desktop === 'string' && moved(e.desktop);
+                const taken = new Set(store[list].filter((e) => !isMoved(e)).map((e) => e?.desktop));
+                const kept = list === 'trustedCertificates' || stays;
+                store[list] = store[list].flatMap((e) => {
+                    if (!isMoved(e)) {
+                        return [e];
+                    }
+                    const desktop = `${(0, desktops_1.keyParts)(e.desktop).target}#${toId}`;
+                    return [...kept ? [e] : [], ...taken.has(desktop) ? [] : [{ ...e, desktop }]];
+                });
+            }
+        }
+        if (Array.isArray(store.withoutNla) && !stays) {
+            store.withoutNla = store.withoutNla.filter((e) => !(typeof e?.desktop === 'string' && moved(e.desktop)));
+        }
+        this.config.save();
+        for (const [key, id] of this.lastUsed) {
+            if (id === fromId && (key === desktops_1.DIRECT_KEY) === direct) {
+                this.lastUsed.set(key, toId);
+            }
+        }
+    }
+    /** Says that the .rdp file named `rawFileName` is too large to be one (see MAX_RDP_FILE). */
+    refuseLargeRdp(rawFileName, size) {
+        this.notifications.error(`${showableFileName(rawFileName)}: at ${Math.ceil(size / 1024)} KB, far larger than an .rdp file is, so it wasn't imported`);
+    }
+    /** "Import an .rdp file…": picks one and adds it as a remote desktop profile (see importRdp). */
+    async importRdpFile() {
+        const file = await new Promise(resolve => {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.rdp';
+            input.style.display = 'none';
+            input.addEventListener('change', () => { input.remove(); resolve(input.files?.[0] ?? null); });
+            input.addEventListener('cancel', () => { input.remove(); resolve(null); });
+            document.body.appendChild(input);
+            input.click();
+        });
+        if (file) {
+            // Not even read when it is far larger than an .rdp file is (see importRdp).
+            if (file.size > rdpFile_1.MAX_RDP_FILE) {
+                this.refuseLargeRdp(file.name, file.size);
+                return;
+            }
+            // A reading or parsing failure is shown, not dropped as an unhandled rejection: this is the user's action.
+            try {
+                await this.importRdp(new Uint8Array(await file.arrayBuffer()), file.name);
+            }
+            catch (e) {
+                this.notifications.error(`${file.name}: couldn't be imported (${e?.message ?? e})`);
+            }
+        }
+    }
+    /**
+     * The profile group for remote desktop profiles the plugin makes itself (an .rdp import, "New profile…" on the
+     * settings page): "Remote desktops", made the first time. Profiles made on Tabby's Profiles page go where the user
+     * puts them.
+     */
+    async remoteDesktopGroup() {
+        const existing = await this.existingRemoteDesktopGroup();
+        if (existing) {
+            return existing;
+        }
+        const group = { name: 'Remote desktops', profiles: [] };
+        await this.profiles.newProfileGroup(group, { genId: true });
+        return group.id;
+    }
+    /** The "Remote desktops" profile group's id, when there is one yet (see remoteDesktopGroup). */
+    async existingRemoteDesktopGroup() {
+        const groups = await this.profiles.getProfileGroups({ includeNonUserGroup: false });
+        return groups.find(g => g.name === 'Remote desktops')?.id || undefined;
+    }
+    /**
+     * Adds a "Remote desktop (RDP)" profile from a .rdp file's contents (address, user name, domain; see rdpFile.ts)
+     * and opens it; or opens the profile that already has that address, user and domain. Returns the profile, or null.
+     */
+    async importRdp(data, rawFileName) {
+        const fileName = showableFileName(rawFileName);
+        // Far larger than an .rdp file is: not parsed, on the thread that runs Tabby's window (see MAX_RDP_FILE).
+        if (data.length > rdpFile_1.MAX_RDP_FILE) {
+            this.refuseLargeRdp(rawFileName, data.length);
+            return null;
+        }
+        const parsed = (0, rdpFile_1.parseRdpFile)(data);
+        if (!parsed) {
+            this.notifications.error(`${fileName}: no address ("full address") in it`);
+            return null;
+        }
+        // The confirmation below is the only gate on an imported file, so the file can't be allowed to spoof it: an
+        // address, gateway, user name or domain with a character that could reorder or hide part of it (see
+        // UNSHOWABLE) is refused, and an international name is shown and stored as the punycode it actually resolves
+        // to, so a look-alike can't pose as a trusted name. But for the zero-width joiners between letters that Persian
+        // and Indic scripts write words with, in a user name or a domain (see withoutWordJoiners; elsewhere they don't
+        // show): an account's name decides nothing of where the sign-in goes, and such names are a person's own.
+        for (const [what, value] of [['address', parsed.host], ['RD Gateway', parsed.gateway], ['user name', parsed.username && (0, unshowable_1.withoutWordJoiners)(parsed.username)],
+            ['domain', parsed.domain && (0, unshowable_1.withoutWordJoiners)(parsed.domain)]]) {
+            if (value && unshowable_1.UNSHOWABLE.test(value)) {
+                this.notifications.error(`${fileName}: its ${what} has characters that can't be shown safely, so it wasn't imported.`);
+                return null;
+            }
+        }
+        const international = (text) => /[^\x00-\x7f]/.test(text ?? '');
+        const spoofable = international(parsed.host) || international(parsed.gateway);
+        const host = /^[\x20-\x7e]*$/.test(parsed.host) || (0, net_1.isIP)(parsed.host) ? parsed.host : (0, url_1.domainToASCII)(parsed.host) || null;
+        if (!host) {
+            this.notifications.error(`${fileName}: its address isn't one that can be reached.`);
+            return null;
+        }
+        parsed.host = host;
+        if (parsed.gateway) {
+            // As the gateway setting has it (see parseGateway): its host as it resolves, its port apart from that.
+            const gateway = (0, gateway_1.parseGateway)(parsed.gateway);
+            if (!gateway) {
+                this.notifications.error(`${fileName}: its RD Gateway isn't an address that can be reached.`);
+                return null;
+            }
+            parsed.gateway = (0, gateway_1.formatGateway)(gateway);
+        }
+        // A profile that already leads where the file does, as it resolves (its group's defaults included): opened
+        // rather than added again. It is the user's own: where it leads, and as whom, are as they set it. As whom
+        // includes the domain the question names, which Windows takes for the same in any case.
+        const sameGateway = (a, b) => {
+            const [x, y] = [(0, gateway_1.parseGateway)(a), (0, gateway_1.parseGateway)(b)];
+            return x && y ? x.host === y.host && x.port === y.port : !x && !y;
+        };
+        const sameDomain = (a, b) => (0, desktops_1.configText)(a).toLowerCase() === (b ?? '').toLowerCase();
+        const existing = (this.config.store.profiles ?? []).find((p) => {
+            const o = p?.type === targets_1.RDP_PROFILE_TYPE ? this.profiles.getConfigProxyForProfile(p).options : null;
+            return o && !o.via && o.host === parsed.host && (o.port || 3389) === parsed.port && (o.username ?? '') === (parsed.username ?? '') &&
+                sameDomain(o.domain, parsed.domain) && sameGateway(o.gateway, parsed.gateway);
+        });
+        if (existing) {
+            if (parsed.clipboard && !await this.clipboardOffForFile(existing, fileName)) {
+                return null;
+            }
+            this.notifications.info(`Opening "${existing.name}", which is already a profile for ${fileName}`);
+            await this.profiles.openNewTabForProfile(existing);
+            return existing;
+        }
+        // A file is someone else's word for where to connect: where it leads is said before anything goes there. The
+        // account typed into the sign-in form goes to that address, and to the gateway before it, as a proof of the
+        // password the gateway can keep, so the gateway's part is spelled out, as is the domain the account would be
+        // taken from. A file can turn the clipboard off for its desktop (see rdpFile.ts), never on. Otherwise the
+        // profile gets no clipboard option, so that it follows the defaults of its type and of its group (Tabby's
+        // profile settings), else the setting: the question names what that comes to.
+        const base = fileName.replace(/^.*[\\/]/, '');
+        const fileClipboard = parsed.clipboard ? { clipboard: parsed.clipboard } : {};
+        const group = await this.existingRemoteDesktopGroup();
+        const clipboard = (0, clipboard_1.ownClipboard)(this.profiles.getConfigProxyForProfile({ type: targets_1.RDP_PROFILE_TYPE, name: base, group, options: { ...fileClipboard } }).options.clipboard) ??
+            this.settings().clipboard;
+        // The microphone is the setting's alone: on, every desktop gets it whenever it asks for it (an honest server
+        // asks while an app there records), whatever the file.
+        const what = [...clipboard === 'both' ? ['your clipboard'] : [], 'the folders you share',
+            ...this.settings().microphone ? ['your microphone when it asks for it'] : []];
+        const listed = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}` : what[0];
+        const gets = clipboard === 'fromRemote' ? `${listed}${what.length > 1 ? ',' : ''} and can put things on your clipboard`
+            : clipboard === 'off' && parsed.clipboard ? `${listed} (the file turns the clipboard off for it)` : listed;
+        const as = parsed.username ? `, as ${(0, accounts_1.signInName)({ username: parsed.username, domain: parsed.domain })}`
+            : parsed.domain ? `, with an account of the domain ${parsed.domain}` : '';
+        const { response } = await this.platform.showMessageBox({
+            type: 'warning',
+            message: `Add a remote desktop from ${base}?`,
+            detail: `It connects to ${(0, desktopForm_1.formatAddress)(parsed.host, parsed.port)}${parsed.gateway ? `, through the gateway ${parsed.gateway}` : ''}` +
+                `${as}. What you sign in with there goes to that address${parsed.gateway ? ' and that gateway' : ''}, and once signed in, ` +
+                `the desktop gets ${gets}.` +
+                (parsed.gateway ? ' The gateway is signed in to first, before the desktop is reached, and is given a proof of your password ' +
+                    'that whoever runs it could try to crack offline.' : '') +
+                (spoofable ? ' A name in the file uses international characters, shown here as the punycode it resolves to.' : '') +
+                ' Add it only if you know where it leads, or trust who gave you the file.',
+            buttons: ['Add and connect', 'Add only', 'Cancel'],
+            defaultId: 0,
+            cancelId: 2,
+        });
+        if (response !== 0 && response !== 1) {
+            return null;
+        }
+        const profile = {
+            type: targets_1.RDP_PROFILE_TYPE,
+            name: base.replace(/\.rdp$/i, '') || parsed.host,
+            icon: 'fas fa-desktop',
+            group: await this.remoteDesktopGroup(),
+            // `account: null` on purpose: the plugin puts imported profiles in the "Remote desktops" group, and without an
+            // account of its own a profile takes that group's (or the global) default saved account, so a file could send
+            // a saved, possibly privileged, password to the address it names with no sign-in prompt. Null rather than '':
+            // Tabby's profile editor drops a value equal to the default when it saves ('' while there is no default
+            // account), and one set later would then be taken; null is never a default, and is no account (see
+            // migrateConfig). The editor still offers "Ask for the account" or a saved one. The same for the gateway's
+            // account (a default one would send its proof to the gateway the file named) and the kind (a default of xrdp
+            // would have the password go without NLA, unasked): null is the desktop's own sign-in, and Windows. The
+            // clipboard is the one default left to inherit (see above): the user's own word for the group, and named in
+            // the question.
+            options: {
+                host: parsed.host, port: parsed.port, kind: null, username: parsed.username ?? '', domain: parsed.domain ?? '', account: null, via: '',
+                gateway: parsed.gateway ?? '', gatewayAccount: null, ...fileClipboard,
+            },
+        };
+        await this.profiles.newProfile(profile);
+        // The file's display scale, as this desktop's own sharpness (the key a direct desktop's settings are kept by).
+        if (parsed.sharpness) {
+            const store = this.config.store.remoteDesktop;
+            const key = `${desktops_1.DIRECT_KEY}#${(0, desktops_1.desktopIdOf)(profile.options)}`;
+            store.desktopSharpness = [...(Array.isArray(store.desktopSharpness) ? store.desktopSharpness : []).filter((e) => e?.desktop !== key), { desktop: key, sharpness: parsed.sharpness }];
+        }
+        this.config.save();
+        this.notifications.notice(`Added the remote desktop profile "${profile.name}" (Settings › Profiles & connections)`);
+        // What the file asked for beyond that, so nobody wonders why the desktop doesn't behave as in mstsc. The microphone
+        // isn't among it while the setting is on: the desktop gets it then (the question said so). A note can quote the
+        // file (a gateway it names but doesn't use), shown as the file name is.
+        const ignored = parsed.ignored.filter(note => note !== rdpFile_1.MICROPHONE_NOTE || !this.settings().microphone);
+        if (ignored.length) {
+            const notes = ignored.join('; ').replace(new RegExp(unshowable_1.UNSHOWABLE.source, 'gu'), '�');
+            this.notifications.info(`${base} also asks for ${notes}. Not applied.`);
+        }
+        if (response === 0) {
+            await this.profiles.openNewTabForProfile(profile);
+        }
+        return profile;
+    }
+    /**
+     * An .rdp file that turns the clipboard off leads to a profile there already is: opened as it is, that profile
+     * would share the clipboard all the same. Unless it is off there too, the user is asked whether to turn it off in
+     * that profile, or to open it as it is; nothing goes in silence. False when cancelled.
+     */
+    async clipboardOffForFile(profile, fileName) {
+        const now = (0, clipboard_1.ownClipboard)(this.profiles.getConfigProxyForProfile(profile).options?.clipboard) ?? this.settings().clipboard;
+        if (now === 'off') {
+            return true;
+        }
+        const { response } = await this.platform.showMessageBox({
+            type: 'warning',
+            message: `Turn the clipboard off for "${profile.name}"?`,
+            detail: `${fileName.replace(/^.*[\\/]/, '')} turns the clipboard off for its desktop, and "${profile.name}", already a ` +
+                `profile for that desktop, ${now === 'both' ? 'shares it both ways' : 'lets that desktop put things on your clipboard'}. ` +
+                'Turned off there, it is off from now on; if the desktop is open, what you copy after that stops going ' +
+                'to it (what it was reading already may still arrive), and the clipboard is off in full once the desktop reconnects.',
+            buttons: ['Turn it off and open', 'Open as it is', 'Cancel'],
+            defaultId: 0,
+            cancelId: 2,
+        });
+        if (response === 0) {
+            // As Tabby's profile editor saves a profile: new options in place of the old. Opening it then narrows its
+            // desktop if it is open already (see showDesktop).
+            profile.options = { ...profile.options, clipboard: 'off' };
+            this.config.save();
+        }
+        return response === 0 || response === 1;
+    }
+    /** Asks, then removes a configured desktop (see removeDesktop). The menus and the settings page use this. */
+    async confirmRemoveDesktop(index) {
+        const d = this.configuredDesktops()[index];
+        if (!(0, desktops_1.isDesktopEntry)(d)) {
+            return false;
+        }
+        // A Hyper-V VM's sign-in and certificate are its host's (see DesktopSession.authKey), which its other VMs use too.
+        const { name, address, via, hyperv } = (0, desktops_1.entryText)(d);
+        const { response } = await this.platform.showMessageBox({
+            type: 'warning',
+            message: `Remove the desktop "${name}"?`,
+            detail: (hyperv ? `A Hyper-V VM${via ? ` on ${via}` : ''}. The sign-in and certificate kept for its host stay, for its other VMs. `
+                : `${address}${via ? ` behind ${via}` : ''}. Its saved password and remembered certificate are forgotten too. `) +
+                'To open it instead, use its host\'s SSH tab: right-click › Open.',
+            buttons: ['Remove', 'Keep'],
+            defaultId: 1,
+            cancelId: 1,
+        });
+        if (response !== 0) {
+            return false;
+        }
+        // Not waited for: the stores are asked meanwhile, which a Vault's passphrase prompt can hold up.
+        this.removeDesktop(index).catch(() => null);
+        return true;
+    }
+    /**
+     * Removes a configured desktop, its saved passwords and its remembered certificate. Open sessions to it keep
+     * running. The desktop is gone from the list at once; what is kept for it goes as forgetDesktop says, which can
+     * take as long as a Vault's passphrase prompt does: a caller needn't wait for the result.
+     */
+    async removeDesktop(index) {
+        const list = this.configuredDesktops();
+        const [removed] = list.splice(index, 1);
+        if (!(0, desktops_1.isDesktopEntry)(removed)) {
+            return;
+        }
+        // Its desktop's id, which what is kept for it is under: a Hyper-V VM's included.
+        const id = (0, desktops_1.desktopIdOf)(removed);
+        this.config.store.remoteDesktop.desktops = list;
+        this.config.save();
+        this.changed$.next();
+        await this.forgetDesktop(id, false, `"${(0, desktops_1.entryText)(removed).name}"`);
+    }
+    /**
+     * Forgets what is kept for a desktop that is gone (removed from the list, or a direct profile deleted or sent
+     * through an SSH host): its saved passwords from each store that can be read, and then its remembered certificate,
+     * that of every desktop at that address behind any SSH host or, with `direct`, the direct one's. Where a store
+     * can't be read just now (Tabby's Vault locked and its prompt cancelled, the keychain not answering) its password
+     * stays, unused in this window (see forgetCredentialsFor), and so do the certificates: they are what keeps that
+     * password from going to a machine that isn't the one it was saved for, where a desktop behind a host trusts the
+     * first certificate it meets unasked. The user is told, and can forget them in Settings › Remote Desktop ›
+     * Certificates. `what` names the desktop for that.
+     *
+     * A direct desktop (an RDP profile, `users` given) whose address another profile (`users.except`, the one going,
+     * aside) still leads to takes only the passwords of its own user (`users.user`, see signsInAs) that no such
+     * profile signs in with, and leaves the certificate to them.
+     */
+    async forgetDesktop(id, direct, what, users) {
+        const inUse = direct && users ? this.directInUse(users.except) : null;
+        const shared = !!inUse?.ids.has(id);
+        const own = shared && users ? { user: (0, desktops_1.userScope)(users.user), owns: (c) => (0, desktops_1.isLoginOf)(c.username, users.user), keep: inUse.keys } : {};
+        const waiting = await (0, signin_1.forgetCredentialsFor)(id, direct ? { direct: true, ...own } : {});
+        if (waiting.length) {
+            this.notifications.info(`If a password was saved for ${what}, ${this.passwordWaits(waiting)} Its remembered certificate stays, ` +
+                'so that the password can only go to that machine: Settings › Remote Desktop › Certificates can forget it.');
+            return;
+        }
+        if (shared) {
+            return;
+        }
+        this.forgetCertificatesFor(id, direct);
+        this.config.save();
+        this.changed$.next();
+    }
+    /**
+     * What the direct desktops (RDP profiles of their own, not through an SSH host) other than the profile `except`
+     * use, as Tabby opens them (their group's defaults included): the keys of their saved passwords (see
+     * credentialKey: each user's, for each gateway), their addresses, and each one's address, user (see signsInAs) and
+     * gateway (see gatewayScope). A profile in a shape nothing reads is left out.
+     */
+    directInUse(except) {
+        const keys = new Set();
+        const ids = new Set();
+        const found = [];
+        const profiles = this.config.store.profiles;
+        for (const p of Array.isArray(profiles) ? profiles : []) {
+            if (p?.type !== targets_1.RDP_PROFILE_TYPE || except !== undefined && p.id === except) {
+                continue;
+            }
+            let options = p.options;
+            try {
+                options = this.profiles.getConfigProxyForProfile(p).options;
+            }
+            catch { }
+            try {
+                const spec = options?.host && !(0, desktops_1.configText)(options.via) ? (0, desktops_1.specOf)({ ...options, wake: undefined }) : null;
+                if (spec) {
+                    const who = (0, desktops_1.signsInAs)(spec);
+                    const scope = (0, signin_1.gatewayScope)(spec.gateway);
+                    ids.add(spec.id);
+                    keys.add(`${desktops_1.DIRECT_KEY}#${spec.id}${(0, desktops_1.userScope)(who)}${scope}`);
+                    found.push({ id: spec.id, who, scope });
+                }
+            }
+            catch { }
+        }
+        return { keys, ids, profiles: found };
+    }
+    /**
+     * What becomes of a desktop's saved password that couldn't be removed from `waiting`, the stores that can't be read
+     * just now (see forgetCredentialsFor), as the end of a sentence.
+     */
+    passwordWaits(waiting) {
+        const where = waiting.map(store => store === 'vault' ? 'Tabby\'s Vault' : 'the system keychain').join(' or ');
+        const when = waiting.length > 1 ? 'each can be read' : waiting[0] === 'vault' ? 'the Vault is unlocked' : 'the keychain answers';
+        return `it couldn't be removed from ${where} just now. It won't be used in this window, and is removed once ${when}, while the window stays open.`;
+    }
+    /**
+     * Shows a desktop over the pane: `desktopId` (see desktopsOf), or the one it has open, or the default. A pane
+     * holds one desktop at a time; choosing another one replaces it.
+     */
+    async showDesktop(pane, desktopId, options = {}) {
+        this.prune();
+        // A desktop asked for by id is one of the pane's own host's (the menus list those), not one of wherever ssh
+        // typed in its console leads: an id from that list isn't to be looked up among the desktops of a machine the
+        // host names. Nor is a desktop open in the pane taken for it by its id alone: a machine's own desktop there has
+        // the id of the host's own.
+        const requested = desktopId ? options.target ?? await this.targets.targetOf(pane) : undefined;
+        let session = this.sessions.get(pane);
+        // One that ended (the server can end it whenever it likes) is shown again as a new connection, which keeps to the
+        // clipboard it was narrowed to (see clipboardCap), as a reconnect does: below, when it is the same desktop.
+        const ended = session?.state === 'ended' ? session : undefined;
+        if (session?.state === 'ended' || session && desktopId && (session.spec.id !== desktopId || requested && session.key !== (0, desktops_1.sessionKey)(requested, { id: desktopId }))) {
+            this.disconnect(pane);
+            session = undefined;
+        }
+        if (!session) {
+            const target = desktopId ? requested : options.target ?? await this.remoteFor(pane);
+            if (target === undefined) {
+                return;
+            }
+            if (!target) {
+                // A remote desktop tab whose profile was changed to go through an SSH profile: that one opens over its tab.
+                this.notifications.error((0, targets_1.isRDPTab)(pane) ? `${pane.profile?.name ?? 'This profile'} no longer connects directly: open it from the profile list`
+                    : 'No SSH connection found in this terminal');
+                return;
+            }
+            if (this.sessions.has(pane)) {
+                // Opened meanwhile (e.g. a double click); just show it, if it is the one asked for on the same remote.
+                return this.showDesktop(pane, desktopId, { ...options, target: requested ?? options.target });
+            }
+            const spec = desktopId ? this.desktopsOf(target).find(s => s.id === desktopId) : this.defaultDesktop(target);
+            if (!spec) {
+                this.notifications.error('That desktop is no longer configured for this host');
+                return;
+            }
+            this.lastUsed.set(target.key, spec.id);
+            const key = (0, desktops_1.sessionKey)(target, spec);
+            const { user, who } = this.signsInAs(target, spec);
+            // One desktop per key and user: another client would only get an extra, empty monitor (GNOME), or take
+            // over the session (Windows).
+            const existing = this.paneWithDesktopFor(key, who);
+            if (existing) {
+                if (existing.parent instanceof tabby_core_1.SplitTabComponent && existing.parent === pane.parent) {
+                    // Next to it, moving the focus there would go unnoticed.
+                    this.help.note(pane.element.nativeElement, `${target.label}'s desktop is already open in the other pane.`, 'nested-ssh');
+                }
+                // Asked for with a narrower clipboard than the open one was connected with (another profile for the same
+                // desktop, say, or an .rdp file's): that one narrows to it, rather than the request getting more.
+                const open = this.sessions.get(existing);
+                if (open && this.applyClipboard(open, (0, clipboard_1.narrowest)(spec.clipboard ?? this.settings().clipboard, options.clipboardCap ?? 'both'))) {
+                    open.files?.toast(`Clipboard sharing with this desktop is now ${clipboard_1.CLIPBOARD_LABELS[open.clipboard].toLowerCase()}, as ` +
+                        `${spec.name} has it, until it is closed. The change applies in full once the desktop reconnects.`);
+                }
+                this.selectPane(existing);
+                return this.showDesktop(existing);
+            }
+            const created = new DesktopSession(pane.element.nativeElement, key, spec, user, who);
+            created.initialSize = options.initialSize && { ...options.initialSize };
+            created.onHelp = message => this.help.explain(message);
+            this.startDiagnostics(created);
+            // The remote it is opened on, from the start: reopening one whose connection ended before it got as far as
+            // a sign-in (cancelled, or a setup that failed) goes there again, not to the tab's own host.
+            created.remote = target;
+            created.inFront = () => this.showsInFront(created);
+            // View only stays on for the same desktop shown again after its server ended it, as on a reconnect: the
+            // keys typed there would go to it otherwise.
+            if (options.viewOnly || ended?.key === key && ended.viewOnly) {
+                created.setViewOnly(true);
+            }
+            const cap = (0, clipboard_1.narrowest)(options.clipboardCap ?? 'both', ended?.key === key ? ended.clipboardCap : 'both');
+            if (cap !== 'both') {
+                created.clipboardCap = cap;
+            }
+            session = created;
+            this.sessions.set(pane, created);
+            // Released with the session: a pane outlives the desktops opened and closed in it.
+            const destroyed = pane.destroyed$.subscribe(() => this.disconnect(pane));
+            created.onDispose(() => destroyed.unsubscribe());
+            // Tabby focuses the terminal when the pane gets focus (tab switch, split focus); take it back.
+            const focused = pane.focused$.subscribe(() => {
+                if (created.visible) {
+                    setTimeout(() => created.visible && this.showsInFront(created) && created.focusDesktop());
+                    this.labelOnFocus(pane, created);
+                }
+            });
+            created.onDispose(() => focused.unsubscribe());
+            // The pane is no longer the one the user is in: another tab, another pane of the split. Tabby only moves a
+            // tab it leaves off screen, and a tab that takes no focus of its own (Settings, the welcome tab) leaves the
+            // focus where it was: on the desktop, which would go on taking the keys typed and this computer's
+            // clipboard. It lets go then, of the keys it holds on the remote too: the user left by a shortcut whose
+            // modifier is still down, and its keyup goes where they went. A moment later: Tabby says so before it says
+            // which tab is the active one.
+            const blurred = pane.blurred$.subscribe(() => {
+                created.labelFocused = false;
+                setTimeout(() => this.letGoUnlessInFront(created));
+            });
+            created.onDispose(() => blurred.unsubscribe());
+            this.connect(pane, target, spec, created);
+        }
+        if (options.background) {
+            return;
+        }
+        session.setVisible(true);
+        session.overlay.classList.toggle('trd-broadcast-on', this.isBroadcast(pane));
+        this.syncIndicator(session);
+        this.changed$.next();
+        this.tip(pane, session);
+        this.labelOnFocus(pane, session);
+        const shown = session;
+        setTimeout(() => this.followPane(pane, shown));
+    }
+    /** Whether `key` is desk's key of a host whose setup gave it to this plugin (see openConsole). */
+    knowsDeskKey(key) {
+        const digest = (0, deskScript_1.deskKeyDigest)(key);
+        return !!digest && this.deskKeys().some(e => e.sha256 === digest);
+    }
+    /**
+     * `desk`: show this machine's desktop and bring the console along: a terminal on the desktop,
+     * attached to the console's shared session (or opened in its folder when it isn't in one).
+     */
+    async openConsole(pane, request) {
+        // Anything shown in a terminal can carry what `desk` prints: a file, a log, another machine's output. A request
+        // counts only with the key of a host whose setup gave it to this plugin, which only that user can read there;
+        // others are ignored before anything runs, here or on a host, and without a word in Tabby's window.
+        if (!this.knowsDeskKey(request.key)) {
+            console.warn(`desk: ignored a request ${request.key ? 'with a key no host gave this plugin' : 'without desk\'s key'}`);
+            return;
+        }
+        let gate = this.deskGates.get(pane);
+        if (!gate) {
+            gate = new deskScript_1.DeskGate();
+            this.deskGates.set(pane, gate);
+        }
+        await gate.run(async () => {
+            if (!this.settings().desk) {
+                // A hook left from when it was on; it goes away the next time a desktop opens there. Said when `desk` is
+                // typed, in the pane in front, not whenever a host likes (see below).
+                if (this.inFront(pane)) {
+                    this.notifications.info('`desk` is off: turn it on in the menu under Remote Desktop › Settings');
+                }
+                else {
+                    console.warn('desk: ignored a request while desk is off, from a pane that isn\'t in front');
+                }
+                return;
+            }
+            // A host can always send its own key, and a recording of `desk`'s output holds it: such a request mustn't show
+            // a desktop in a pane the user isn't in, where it would take the keyboard (and this computer's clipboard)
+            // from the pane they are typing in. `desk` is typed in the pane in front.
+            if (!this.inFront(pane)) {
+                this.help.note(pane.element.nativeElement, 'desk asked for this machine\'s desktop while this pane wasn\'t the one in front, so it wasn\'t shown. Run desk again here to show it.');
+                return;
+            }
+            await this.openConsoleFor(pane, request, (0, deskScript_1.deskKeyDigest)(request.key));
+        });
+    }
+    /**
+     * Whether the pane is the one the user is in: the focused pane of the active tab. A desktop that takes the focus
+     * anywhere else takes the keyboard from that pane, even in a tab that isn't showing: Tabby keeps those in the page,
+     * off screen. (Whether Tabby's window is in front doesn't matter here: what is decided is which pane has the
+     * keyboard once the user is back.)
+     */
+    inFront(pane) {
+        return (0, targets_1.desktopPaneOf)(this.app.activeTab) === pane;
+    }
+    /**
+     * Whether `session` is the desktop of the pane the user is in (see inFront), and not behind a pane maximized over
+     * it (see behindMaximized).
+     */
+    showsInFront(session) {
+        const pane = (0, targets_1.desktopPaneOf)(this.app.activeTab);
+        return !!pane && this.sessions.get(pane) === session && !this.behindMaximized(pane);
+    }
+    /**
+     * A desktop whose pane stopped being the one the user is in (see showsInFront): the focus is taken from it, if it
+     * has it, and the keys it holds on the remote are let go of. Their keyups go where the user went, whether the
+     * desktop kept the focus until now (a tab that takes none) or lost it to what they went to (a terminal), and
+     * IronRDP lets go of nothing as its canvas loses the focus (see DesktopSession.letGo). With typing broadcast to
+     * every desktop of the tab, leaving the tab leaves all of its panes, so each of them is let go of here too.
+     */
+    letGoUnlessInFront(session) {
+        if (this.showsInFront(session)) {
+            return;
+        }
+        if (session.holdsFocus()) {
+            session.letGo();
+        }
+        session.releaseKeys();
+    }
+    /**
+     * Gives a desktop that just connected the keyboard, if it shows in the pane the user is in. Not when another pane is
+     * in front by now: the connection can take as long as the remote likes, and the keyboard (and this computer's
+     * clipboard, which follows it) stays where the user went. The pane takes it back when it gets the focus again.
+     */
+    focusIfInFront(pane, session) {
+        if (session.visible && this.inFront(pane)) {
+            session.focusDesktop();
+        }
+    }
+    /**
+     * Whether another pane of the pane's split is maximized over it (Tabby's pane-maximize): it is all but hidden then,
+     * nearly transparent behind that pane, so it counts as not showing (see takesAll and inView).
+     */
+    behindMaximized(pane) {
+        const maximized = this.splitOf(pane)?.getMaximizedTab?.();
+        return !!maximized && maximized !== pane;
+    }
+    async openConsoleFor(pane, request, digest) {
+        const target = await this.targets.targetOf(pane);
+        if (!target) {
+            return;
+        }
+        // `desk` may run on another machine than the pane is connected to: `ssh` typed in its console, with the script
+        // there through a shared home folder. That machine's desktop isn't this connection's to open.
+        let there = target;
+        if (request.machine) {
+            const machineOf = async (t) => (await t.exec('sh -s', deskScript_1.MACHINE_ID_COMMAND).catch(() => '')).trim();
+            const machine = await machineOf(target);
+            if (!machine) {
+                // Without an answer it could be either machine.
+                this.notifications.error(`desk: couldn't ask ${target.label} which machine it is`);
+                return;
+            }
+            if (machine !== request.machine) {
+                // Typed `ssh` at the prompt: the machine it went to, when that is where desk ran.
+                there = null;
+                for (const nested of (0, ssh_1.isSSHTab)(pane) ? await this.targets.nestedSSH(pane).catch(() => []) : []) {
+                    const candidate = await this.targets.nestedTarget(pane, nested).catch(() => null);
+                    if (candidate && await machineOf(candidate) === request.machine) {
+                        there = candidate;
+                        break;
+                    }
+                }
+                if (!there) {
+                    const elsewhere = request.hostname || 'another machine';
+                    this.help.note(pane.element.nativeElement, `desk ran on ${elsewhere}, but this tab is connected to ${target.label}. ` +
+                        `Open ${elsewhere} in its own tab to use desk there.`, 'nested-ssh');
+                    return;
+                }
+            }
+        }
+        // The key must be that machine's own: the one known may be another host's (a shared home folder gives several
+        // the same one), and one set up from another computer is learned by opening the desktop from this one.
+        const known = this.deskKeyOf(there.key);
+        if (known !== digest) {
+            this.help.note(pane.element.nativeElement, known
+                ? `desk on ${there.label} sent a key that isn't the one this Tabby has for it (it was set up again since, or the key is another machine's): open its desktop once, then run desk again.`
+                : `This Tabby doesn't know desk on ${there.label} yet: open its desktop once, then run desk again.`);
+            return;
+        }
+        return this.openConsoleOn(pane, there, request);
+    }
+    /** What the setups of GNOME hosts said about `desk` (`remoteDesktop.deskKeys`): its key's digest, by account. */
+    deskKeys() {
+        const list = this.config.store.remoteDesktop?.deskKeys;
+        return (Array.isArray(list) ? list : []).filter((e) => typeof e?.desktop === 'string' && typeof e?.sha256 === 'string');
+    }
+    deskKeyOf(key) {
+        return this.deskKeys().find(e => e.desktop === key)?.sha256 ?? '';
+    }
+    /**
+     * Notes `desk` going from on to off, wherever the setting was changed (here, another window, the config file,
+     * config sync): see deskGeneration. `before`: what it was just before a change made here, where that is known.
+     */
+    noteDesk(before = this.deskWasOn) {
+        const on = this.settings().desk;
+        if (before === true && !on) {
+            this.deskTurnedOff++;
+        }
+        this.deskWasOn = on;
+    }
+    /**
+     * A number that changes whenever what a setup of the host's that began earlier learned about `desk` there is no
+     * longer to be kept: desk was turned off since (for every host), or the host's key was forgotten (by a setup run
+     * with desk off, say). A setup asked to set desk up takes it as it starts, and gives a key only if it is still the
+     * same as it ends: one that began with desk on, which was turned off meanwhile and on again, or that another setup
+     * dropped the host's key under, would otherwise put its key back after the host was dropped from desk.
+     */
+    deskGeneration(key) {
+        return this.deskTurnedOff + (this.deskForgotten.get(key) ?? 0);
+    }
+    /**
+     * Keeps what a host's setup said about `desk`: its key's digest while desk is set up there (so that desk works after
+     * Tabby restarts too), nothing otherwise. Only a setup asked to set desk up (`requested`), with desk still on as it
+     * ends, and not turned off, or the host's key forgotten, since it began (`generation`, see deskGeneration), gives a
+     * key: a host whose setup ran with desk off has none (that setup removed it), so one it reports anyway is only a
+     * way in. Any other setup forgets the host's key: desk off, or the host's own desktop no longer GNOME's. One that
+     * began before desk was turned off and on again, or before the host's key was forgotten, changes nothing.
+     */
+    rememberDeskKey(key, endpoint, requested, generation) {
+        if (!this.settings().desk) {
+            this.forgetDeskKey(key);
+            return;
+        }
+        // Begun before desk was turned off (and on again), or before the host's key was forgotten (by a setup of its
+        // own with desk off, say): what it learned isn't kept, and what came since stays as it is, a newer setup's key
+        // or none, rather than being undone by this one.
+        if (generation !== this.deskGeneration(key)) {
+            return;
+        }
+        const sha256 = requested && endpoint.kind === 'gnome' ? (0, deskScript_1.deskKeyDigest)(endpoint.deskKey) : '';
+        if (!sha256) {
+            this.forgetDeskKey(key);
+            return;
+        }
+        if (this.deskKeyOf(key) === sha256) {
+            return;
+        }
+        const store = this.config.store.remoteDesktop;
+        const others = (Array.isArray(store.deskKeys) ? store.deskKeys : []).filter((e) => e?.desktop !== key);
+        store.deskKeys = [...others, { desktop: key, sha256 }];
+        this.config.save();
+    }
+    /** Forgets a host's desk key (see rememberDeskKey); saves only when there was one. */
+    forgetDeskKey(key) {
+        this.deskForgotten.set(key, (this.deskForgotten.get(key) ?? 0) + 1);
+        const store = this.config.store.remoteDesktop;
+        const list = Array.isArray(store.deskKeys) ? store.deskKeys : [];
+        const others = list.filter((e) => e?.desktop !== key);
+        if (others.length !== list.length) {
+            store.deskKeys = others;
+            this.config.save();
+        }
+    }
+    /**
+     * The host's setup (see prepareRemoteDesktop), with `desk` as it is set as it starts, and what it says about desk
+     * kept. A setup with desk off removes desk there, which is how a host is dropped (opening its desktop with desk
+     * off), so its key is forgotten before the host is asked anything: a host that answers with an error, with nothing
+     * the setup can use, or not at all keeps none. So is the key of one whose setup fails while desk is off. One that
+     * began before desk was turned off and on again keeps nothing it learned, and leaves what came since as it is (see
+     * deskGeneration).
+     */
+    async setUp(pane, target, takeOver = false) {
+        this.noteDesk();
+        const desk = this.settings().desk;
+        if (!desk) {
+            this.forgetDeskKey(target.key);
+        }
+        // After that, which is this setup's own: what changes the host's key's standing from here on is another's.
+        const generation = this.deskGeneration(target.key);
+        let endpoint;
+        try {
+            endpoint = await (0, remoteSetup_1.prepareRemoteDesktop)(target, desk, this.config.store.remoteDesktop?.sessionBackend, this.clientOf(pane), takeOver);
+        }
+        catch (e) {
+            if (!this.settings().desk) {
+                this.forgetDeskKey(target.key);
+            }
+            throw e;
+        }
+        this.rememberDeskKey(target.key, endpoint, desk, generation);
+        return endpoint;
+    }
+    async openConsoleOn(pane, target, request) {
+        // Asked again: the host decides how long its answers above take, and could wait until the user is elsewhere.
+        if (!this.inFront(pane)) {
+            this.help.note(pane.element.nativeElement, 'desk\'s desktop wasn\'t shown: another pane was in front by then. Run desk again here to show it.');
+            return;
+        }
+        await this.showDesktop(pane, desktops_1.OWN_DESKTOP, { target });
+        // Wait for the desktop (possibly another pane's, for the same account) to be connected.
+        let session;
+        for (let i = 0; i < 240; i++) {
+            const owner = this.paneWithDesktopFor(target.key); // the host's own desktop
+            session = owner ? this.sessions.get(owner) : undefined;
+            if (!session || session.state !== 'connecting') {
+                break;
+            }
+            await new Promise(r => setTimeout(r, 250));
+        }
+        if (session?.state !== 'connected') {
+            return;
+        }
+        if (session.spec.kind !== 'gnome') {
+            // The terminal it opens is GNOME's, on the headless GNOME session.
+            this.notifications.error(`desk: needs a GNOME desktop; this one is ${session.spec.kind === 'xrdp' ? 'served by xrdp' : 'Windows'}`);
+            return;
+        }
+        try {
+            const out = await target.exec('sh -s', (0, deskScript_1.consoleScript)(request));
+            // The host's words, as much of them as a notice shows: the host decides how long its lines are.
+            const err = /^RD_ERR (.{0,1000})/m.exec(out);
+            session.log.push(err ? `desk: ${err[1]}` : `desk: ${/^RD_OK (.{0,1000})/m.exec(out)?.[1] ?? 'no result'}`);
+            if (err) {
+                this.notifications.error(`desk: ${err[1]}`);
+            }
+        }
+        catch (e) {
+            this.notifications.error(`desk: ${e?.message ?? e}`);
+        }
+    }
+    /** True when this pane has no desktop but another pane has this desktop (default: the toggle's) open. */
+    isOpenElsewhere(pane, spec) {
+        const target = this.targets.cached(pane);
+        if (!target || this.has(pane)) {
+            return false;
+        }
+        const desktop = spec ?? this.defaultDesktop(target);
+        return !!this.paneWithDesktopFor((0, desktops_1.sessionKey)(target, desktop), this.signsInAs(target, desktop).who);
+    }
+    /**
+     * Who a desktop opened from `target` signs in as, where that tells desktops at one address apart (see
+     * DesktopSession's `user` and `who`): a direct one's own user (see signsInAs), and its saved account's sign-in name,
+     * if it has one, in any case for Windows, whose user names and domains are (`Alice` is alice, and signing in as
+     * her takes her session over). Nobody for one behind an SSH host, which is the only desktop at its address there
+     * (its form refuses a second, see addressTaken).
+     */
+    signsInAs(target, spec) {
+        if (target.key !== desktops_1.DIRECT_KEY) {
+            return { user: '', who: '' };
+        }
+        const user = (0, desktops_1.signsInAs)(spec);
+        const account = spec.account ? this.accounts().find(a => a.id === spec.account) : undefined;
+        return { user, who: whoOf(spec, account ? (0, accounts_1.signInName)(account) : user) };
+    }
+    paneWithDesktopFor(key, who = '') {
+        for (const [pane, session] of this.sessions) {
+            if (session.key === key && session.who === who && session.state !== 'ended') {
+                return pane;
+            }
+        }
+        return null;
+    }
+    /** Drops sessions of panes that are gone: "close all" and closing the window skip destroyed$. */
+    prune() {
+        if (!this.sessions.size) {
+            return;
+        }
+        const alive = new Set(this.app.tabs.flatMap(t => t instanceof tabby_core_1.SplitTabComponent ? t.getAllTabs() : [t]));
+        for (const [pane, session] of [...this.sessions]) {
+            if (!alive.has(pane)) {
+                this.sessions.delete(pane);
+                session.dispose();
+            }
+        }
+    }
+    /** The top-level tab holding a pane: the pane itself, or the split it is in. */
+    topTabOf(pane) {
+        return this.app.tabs.find(t => t === pane || (t instanceof tabby_core_1.SplitTabComponent && t.getAllTabs().includes(pane)));
+    }
+    /** Brings a pane forward: its top-level tab, and the pane itself within a split. */
+    selectPane(pane) {
+        const top = this.topTabOf(pane);
+        if (top) {
+            this.app.selectTab(top);
+        }
+        if (pane.parent instanceof tabby_core_1.SplitTabComponent) {
+            pane.parent.focus(pane);
+        }
+    }
+    showConsole(pane) {
+        const session = this.sessions.get(pane);
+        if (session) {
+            session.labelFocused = false;
+            session.setVisible(false);
+            this.syncIndicator(session);
+            this.changed$.next();
+        }
+        pane.frontend?.focus();
+    }
+    disconnect(pane) {
+        this.cancelReconnect(pane);
+        this.drop(pane);
+    }
+    drop(pane, refocus = true) {
+        const session = this.sessions.get(pane);
+        if (!session) {
+            return;
+        }
+        this.sessions.delete(pane);
+        const wasVisible = session.visible;
+        session.dispose();
+        this.changed$.next();
+        if (wasVisible && refocus) {
+            pane.frontend?.focus();
+        }
+    }
+    cancelReconnect(pane) {
+        clearTimeout(this.reconnects.get(pane)?.timer);
+        this.reconnects.delete(pane);
+    }
+    /**
+     * The pane's desktop, reconnected, was up from `connectedAt` until now. Back for good once it stayed up STABLE_MS:
+     * a later drop starts the delays over. One that ended sooner (a server that ends every connection at once, say)
+     * goes on backing off, from when it dropped.
+     */
+    reconnectedUntilNow(pane, connectedAt) {
+        const reconnecting = this.reconnects.get(pane);
+        if (reconnecting && Date.now() - connectedAt >= RemoteDesktopService_1.STABLE_MS) {
+            this.reconnects.delete(pane);
+        }
+        else if (reconnecting) {
+            reconnecting.since = Date.now();
+        }
+    }
+    /** The browser took the desktop's video decoder back (`key`: its session's): whether it did so before, not long ago. */
+    decoderReclaimedAgain(key) {
+        const before = this.h264Reclaimed.get(key);
+        this.h264Reclaimed.set(key, Date.now());
+        return before !== undefined && Date.now() - before <= RemoteDesktopService_1.RECLAIMED_AGAIN_MS;
+    }
+    /**
+     * Connects this pane's desktop again, keeping it shown or hidden as it was, view only or not, and its clipboard no
+     * wider than a narrower way of opening it asked for (DesktopSession.clipboardCap).
+     */
+    async reopen(pane, spec, automatic = false) {
+        if (!automatic) {
+            this.cancelReconnect(pane);
+        }
+        const session = this.sessions.get(pane);
+        const background = !!session && !session.visible;
+        this.drop(pane, false);
+        // The same remote as before, even if the `ssh` it was found through has ended since. A remote desktop tab's one
+        // desktop is made afresh instead, from its profile as saved now (see RemoteTargets.targetOf), whose address may
+        // have changed meanwhile.
+        const tab = (0, targets_1.isRDPTab)(pane);
+        await this.zone.run(() => this.showDesktop(pane, tab ? undefined : spec.id, {
+            background, viewOnly: session?.viewOnly, target: tab ? undefined : session?.remote ?? undefined, clipboardCap: session?.clipboardCap,
+        }));
+    }
+    /** After a desktop ended: reconnect by itself if it dropped, otherwise offer to. */
+    afterEnd(pane, target, spec, session, outcome) {
+        session.state = 'ended';
+        this.syncIndicator(session);
+        this.changed$.next();
+        if (this.sessions.get(pane) !== session) {
+            return;
+        }
+        const sshDown = !target.isOpen();
+        const retrying = this.reconnects.has(pane);
+        const again = (label) => ({ label, run: () => this.reopen(pane, spec) });
+        if (outcome.connected ? outcome.error !== undefined || sshDown : retrying || sshDown) {
+            this.scheduleReconnect(pane, target, spec, session, outcome.connected
+                ? `Connection lost${outcome.error ? `: ${outcome.error}` : ''}.`
+                : `Couldn't reconnect: ${outcome.error ?? outcome.reason ?? 'unknown error'}.`);
+        }
+        else if (outcome.connected) {
+            this.cancelReconnect(pane);
+            session.status(`Remote desktop session ended: ${outcome.reason ?? 'unknown reason'}`, [again('Reconnect')]);
+        }
+        else {
+            session.status(`Remote desktop failed: ${outcome.error ?? 'unknown error'}`, [again('Try again')], true);
+        }
+    }
+    scheduleReconnect(pane, target, spec, session, message) {
+        // since: when the desktop dropped (see openElsewhere).
+        const state = this.reconnects.get(pane) ?? { attempts: 0, since: Date.now() };
+        this.reconnects.set(pane, state);
+        clearTimeout(state.timer);
+        const current = () => this.sessions.get(pane) === session;
+        const stop = {
+            label: 'Stop',
+            run: () => {
+                this.cancelReconnect(pane);
+                session.status(message, [{ label: 'Reconnect', run: () => this.reopen(pane, spec) }]);
+            },
+        };
+        if (!target.isOpen()) {
+            // The desktop layer hides the console, where Tabby offers to reconnect SSH: offer it here too.
+            const actions = [...target.reconnectSSH ? [{ label: 'Reconnect SSH', run: () => target.reconnectSSH().catch(() => null) }] : [], stop];
+            session.status(`${message}\nWaiting for the SSH connection to ${target.label}…`, actions);
+            state.timer = setTimeout(() => {
+                if (current()) {
+                    target.isOpen() ? this.reopen(pane, spec, true) : this.scheduleReconnect(pane, target, spec, session, message);
+                }
+            }, 2000);
+            return;
+        }
+        const delays = RemoteDesktopService_1.RECONNECT_DELAYS;
+        if (state.attempts >= delays.length) {
+            this.reconnects.delete(pane);
+            session.status(`${message}\nStopped reconnecting automatically.`, [{ label: 'Reconnect', run: () => this.reopen(pane, spec) }], true);
+            return;
+        }
+        const delay = delays[state.attempts++];
+        session.status(`${message}\nReconnecting in ${delay} s…`, [{ label: 'Reconnect now', run: () => this.reopen(pane, spec, true) }, stop]);
+        state.timer = setTimeout(() => current() && this.reopen(pane, spec, true), delay * 1000);
+    }
+    settings() {
+        const store = this.config.store.remoteDesktop ?? {};
+        return {
+            headerAutoHide: (0, hostCompat_1.headerAutoHide)(store.headerAutoHide),
+            headerMinWidth: this.headerSize(store.headerMinWidth),
+            headerMinHeight: this.headerSize(store.headerMinHeight),
+            client: (0, rdpClient_1.rdpClient)(store.client),
+            glyphCache: store.glyphCache === true,
+            bitmapCache: store.bitmapCache === true,
+            relaxOrderChecks: store.relaxOrderChecks === true,
+            resize: ['live', 'reconnect', 'off'].includes(store.resize) ? store.resize : 'live',
+            sharpness: store.sharpness === 'retina' ? 'retina' : 'standard',
+            desk: store.desk === true,
+            macShortcuts: store.macShortcuts !== false,
+            unicodeKeys: store.unicodeKeys === true,
+            sound: store.sound !== false,
+            h264: store.h264 !== false,
+            zoom: store.zoom === 'actual' ? 'actual' : 'fit',
+            connectionStatus: store.connectionStatus === true,
+            microphone: store.microphone === true,
+            clipboard: (0, clipboard_1.clipboardSetting)(store.clipboard),
+            osd: (0, osd_1.osdSettings)(store.osd),
+            discoverVMs: store.discoverVMs !== false,
+            checkUpdates: store.checkUpdates !== false,
+            shutDownIdle: [5, 15, 60].includes((0, osd_1.configNumber)(store.shutDownIdle)) ? (0, osd_1.configNumber)(store.shutDownIdle) : 0,
+            diagnosticLog: (0, diagnosticLog_1.diagnosticLevel)(store.diagnosticLog),
+        };
+    }
+    /** The folders shared with remote desktops as drives (`remoteDesktop.sharedFolders`), tidied. */
+    sharedFolders() {
+        return (0, drives_1.sharedFolders)(this.config.store.remoteDesktop);
+    }
+    /** Replaces the shared folders; applies to desktops connecting from now on. */
+    setSharedFolders(folders) {
+        this.config.store.remoteDesktop.sharedFolders = folders.map(f => ({ path: f.path, name: f.name, readOnly: f.readOnly }));
+        this.config.save();
+        this.changed$.next();
+    }
+    /** The sharpness chosen for the pane's desktop in particular (`remoteDesktop.desktopSharpness`), or null. */
+    ownSharpness(pane) {
+        const key = this.sessions.get(pane)?.key;
+        return key ? this.sharpnessFor(key) : null;
+    }
+    /** Sets (or, with null, clears) the sharpness of the pane's desktop in particular, and applies it. */
+    setOwnSharpness(pane, sharpness) {
+        const key = this.sessions.get(pane)?.key;
+        if (!key) {
+            return;
+        }
+        const store = this.config.store.remoteDesktop;
+        const others = (Array.isArray(store.desktopSharpness) ? store.desktopSharpness : []).filter((e) => e?.desktop !== key);
+        store.desktopSharpness = sharpness ? [...others, { desktop: key, sharpness }] : others;
+        this.config.save();
+        for (const [p, session] of this.sessions) {
+            if (session.key === key) {
+                this.followPane(p, session);
+            }
+        }
+    }
+    sharpnessFor(key) {
+        const list = this.config.store.remoteDesktop?.desktopSharpness;
+        const value = (Array.isArray(list) ? list : []).find((e) => e?.desktop === key)?.sharpness;
+        return value === 'retina' || value === 'standard' ? value : null;
+    }
+    headerSize(value) {
+        const size = (0, osd_1.configNumber)(value);
+        return Number.isInteger(size) && size >= 0 && size <= 32768 ? size : 0;
+    }
+    /**
+     * The settings for a desktop: the defaults, with its own sharpness and clipboard sharing where it has them, the
+     * clipboard no wider than a narrower way of opening it asked for while it was open (DesktopSession.clipboardCap).
+     */
+    settingsFor(session) {
+        const settings = this.settings();
+        return {
+            ...settings,
+            client: (0, rdpClient_1.ownRDPClient)(session.spec.client) ?? settings.client,
+            sharpness: this.sharpnessFor(session.key) ?? settings.sharpness,
+            clipboard: (0, clipboard_1.narrowest)(session.spec.clipboard ?? settings.clipboard, session.clipboardCap),
+        };
+    }
+    /**
+     * The ways the clipboard goes with the session's desktop now: what its connection lets through, and no more than
+     * the settings say now (also when they were changed in the config file rather than here).
+     */
+    clipboardWaysOf(session) {
+        return (0, clipboard_1.clipboardWays)(session.clipboard, this.settingsFor(session).clipboard);
+    }
+    /**
+     * Narrows what the session's connection lets through when the settings narrow it while connected, or `also` does (a
+     * narrower desktop opened onto this one: see showDesktop): this computer's clipboard stops going there at once (the
+     * component's reading stopped), the files offered there are taken back, and what the plugin sends and offers
+     * itself stops too. The rest of the narrowing, like widening, waits for the next connection, which sets the
+     * clipboard up anew. True when it narrowed.
+     */
+    applyClipboard(session, also) {
+        if (also) {
+            // Kept for this desktop's connections here, a retry while connecting and its reconnects included: see
+            // settingsFor and reopen.
+            session.clipboardCap = (0, clipboard_1.narrowest)(session.clipboardCap, also);
+        }
+        const narrowed = (0, clipboard_1.narrowest)(session.clipboard, this.settingsFor(session).clipboard);
+        if (narrowed === session.clipboard) {
+            return false;
+        }
+        // Narrowed first: taking the offered files back ends a paste of them, whose hook would start the reading
+        // again if the connection still let this computer's clipboard go (see setUpClipboard).
+        session.clipboard = narrowed;
+        if (narrowed === 'off') {
+            session.clearClipboardToast();
+        }
+        if (!(0, clipboard_1.clipboardWays)(narrowed).toRemote) {
+            session.stopSending?.();
+            session.files?.revoke();
+        }
+        session.log.push(`clipboard: ${narrowed === 'off' ? 'off' : 'only from the remote desktop'} from now on ` +
+            '(in full once it reconnects)');
+        return true;
+    }
+    /** Changes a setting, saves it, and applies it to open desktops. */
+    updateSettings(change) {
+        const store = this.config.store.remoteDesktop;
+        const { osd, ...rest } = change;
+        const desk = this.settings().desk;
+        Object.assign(store, rest);
+        this.noteDesk(desk);
+        if (osd) {
+            // A nested object in Tabby's config takes its fields one by one (the object itself isn't replaced).
+            Object.assign(store.osd, osd);
+        }
+        if (change.h264) {
+            this.h264Failed.clear(); // turned on again: give it another try everywhere
+            this.h264Reclaimed.clear();
+        }
+        this.config.save();
+        for (const [pane, session] of this.sessions) {
+            this.applyMicrophone(session);
+            this.applyZoom(session);
+            this.applyKeyboardMode(session);
+            this.applyClipboard(session);
+            this.syncIndicator(session);
+            this.followPane(pane, session);
+        }
+    }
+    /**
+     * The microphone setting turned off stops the session's microphone at once, also on a connection still being set
+     * up (run() reads the setting again where it makes the microphone). Turned on, it takes the next connection.
+     */
+    applyMicrophone(session) {
+        if (!this.settings().microphone) {
+            session.mic?.turnOff();
+        }
+    }
+    /** IronRDP's keyboard mode for the session: characters (Unicode) or key positions (scancodes), per the setting. */
+    applyKeyboardMode(session) {
+        try {
+            session.ui?.setKeyboardUnicodeMode(this.settings().unicodeKeys);
+        }
+        catch { }
+    }
+    /** IronRDP's ScreenScale for the picture: Real (1:1, scrolling) only with a fixed resolution and zoom 'actual'. */
+    screenScale() {
+        const settings = this.settings();
+        return settings.resize === 'off' && settings.zoom === 'actual' ? 3 /* ScreenScale.Real */ : 1; /* ScreenScale.Fit */
+    }
+    applyZoom(session) {
+        try {
+            session.ui?.setScale(this.screenScale());
+        }
+        catch { }
+    }
+    /** Shows the desktop's connection-status indicator while the setting is on and the desktop shows, connected. */
+    syncIndicator(session) {
+        const on = this.settings().connectionStatus && session.visible && session.state === 'connected';
+        if (on && !session.indicator) {
+            const remote = session.remote;
+            session.indicator = new connectionStatus_1.ConnectionStatus(session.overlay, this.zone, {
+                path: () => {
+                    const spec = session.spec;
+                    const size = session.remoteSize;
+                    return [
+                        spec.id === desktops_1.OWN_DESKTOP ? spec.name : remote?.direct ? `${spec.name} (direct)` : `${spec.name} via ${remote?.label ?? '?'}`,
+                        size ? `${size.width}×${size.height}` : '',
+                        session.graphics,
+                        this.settingsFor(session).sharpness === 'retina' ? 'Retina' : 'Standard',
+                    ].filter(Boolean).join(' · ');
+                },
+                bytes: () => session.proxy?.stats ?? session.ui?.stats ?? null,
+                frameCount: () => session.ui?.frameCount,
+                ping: remote?.ping ? () => remote.ping() : undefined,
+            });
+        }
+        const canvas = session.canvas?.();
+        session.indicator?.setActive(on, on ? canvas : null);
+    }
+    /** Follows the pane's size (debounced) while the desktop shows, per the resize setting. */
+    watchSize(pane, session) {
+        let timer;
+        const observer = new ResizeObserver(() => {
+            // Refit the view right away (the component only refits on window resizes by itself) ...
+            this.applyZoom(session);
+            // ... and change the remote resolution once the size settles.
+            clearTimeout(timer);
+            timer = setTimeout(() => this.followPane(pane, session), 300);
+        });
+        observer.observe(session.overlay);
+        session.onConnectionEnd(() => {
+            clearTimeout(timer);
+            observer.disconnect();
+        });
+    }
+    followPane(pane, session) {
+        const rect = session.overlay.getBoundingClientRect();
+        if (session.state !== 'connected' || !session.visible || !rect.width || !rect.height) {
+            return; // hidden panes measure 0; they catch up when shown again
+        }
+        const settings = this.settingsFor(session);
+        const wanted = remoteSizeFor(rect, settings);
+        const current = session.remoteSize;
+        if (settings.resize === 'off' || current && current.width === wanted.width && current.height === wanted.height && current.scale === wanted.scale) {
+            return;
+        }
+        if (settings.resize === 'reconnect') {
+            session.log.push(`resize: reconnecting at ${wanted.width}x${wanted.height}`);
+            const { viewOnly, clipboardCap } = session;
+            // The same remote and desktop as before, rather than looking (and maybe asking) again which one the pane
+            // is on, or taking the host's last used, which may be another pane's. A remote desktop tab's one desktop is
+            // made afresh, from its profile as saved now, as reopen does.
+            const tab = (0, targets_1.isRDPTab)(pane);
+            const target = tab ? undefined : session.remote ?? undefined;
+            this.zone.run(() => {
+                this.disconnect(pane);
+                this.showDesktop(pane, tab ? undefined : session.spec.id, { viewOnly, target, clipboardCap, initialSize: wanted });
+            });
+            return;
+        }
+        this.applySize(session, wanted);
+    }
+    applySize(session, size) {
+        session.log.push(`resize: ${size.width}x${size.height} @${size.scale}%`);
+        session.trace?.local('plugin', 'Resize.Requested', { width: size.width, height: size.height, scale: size.scale, mode: this.settingsFor(session).resize });
+        const before = session.remoteSize;
+        session.remoteSize = size;
+        if (session.spec.kind !== 'gnome') {
+            // Windows takes the scale from the monitor layout only when it also has the monitor's physical size (mm).
+            // xrdp gets it too; it can take its session's DPI from it.
+            const mm = (px) => Math.round(px / (size.scale / 100) / 96 * 25.4);
+            session.ui.resize(size.width, size.height, size.scale, mm(size.width), mm(size.height));
+        }
+        else {
+            session.ui.resize(size.width, size.height, size.scale);
+        }
+        // grd ignores the scale in the monitor layout: it's set through Mutter (also back to 100%).
+        if ((size.scale !== 100 || (before?.scale ?? 100) !== 100) && session.remote && session.spec.id === desktops_1.OWN_DESKTOP && session.spec.kind === 'gnome') {
+            session.remote.exec(`python3 - ${size.width} ${size.height} ${size.scale / 100}`, SCALE_SCRIPT).then(out => {
+                session.log.push(`scale: ${/^RD_(OK|ERR) (.*)$/m.exec(out)?.[2] ?? out.trim().slice(-120)}`);
+            }, e => session.log.push(`scale: ${e?.message ?? e}`));
+        }
+    }
+    /**
+     * Whether this connection decodes H.264: the setting, the browser (WebCodecs), and no failure on this desktop
+     * since Tabby started.
+     */
+    async useH264(rdp, session, settings) {
+        if (!settings.h264 || this.h264Failed.has(session.key) || typeof rdp.h264Decoder !== 'function') {
+            return false;
+        }
+        this.h264Support ??= Promise.resolve(rdp.h264Supported()).catch(() => false);
+        return this.h264Support;
+    }
+    isViewOnly(pane) {
+        return !!this.sessions.get(pane)?.viewOnly;
+    }
+    /** View only: the pane's desktop gets no keyboard or mouse input and no clipboard (the picture and sound go on). */
+    setViewOnly(pane, viewOnly) {
+        const session = this.sessions.get(pane);
+        if (session) {
+            if (viewOnly) {
+                // From here on this desktop's keys stop at the plugin, their keyups too: let go of what is down, also
+                // on the desktops typing into all had copy them.
+                session.releaseKeys();
+                if (this.isBroadcast(pane)) {
+                    this.othersInTab(pane).forEach(other => other.session.releaseKeys());
+                }
+            }
+            session.setViewOnly(viewOnly);
+            this.changed$.next();
+        }
+    }
+    /**
+     * For keys sent from a menu: brings the pane's desktop forward and focuses it, since IronRDP only takes keys
+     * while it has focus. False when it can't take them (not connected, view only, or focus didn't stick).
+     */
+    async takeKeyboard(pane) {
+        const session = this.sessions.get(pane);
+        if (!session || session.state !== 'connected' || session.viewOnly) {
+            return false;
+        }
+        if (!session.visible) {
+            await this.showDesktop(pane);
+        }
+        if ((0, targets_1.desktopPaneOf)(this.app.activeTab) !== pane) {
+            this.selectPane(pane);
+        }
+        // After a tab switch, the pane shows on Angular's next change detection. Not once the user went elsewhere
+        // meanwhile: the keyboard stays where they went.
+        for (let i = 0; i < 30 && this.showsInFront(session); i++) {
+            session.focusDesktop(1);
+            const focused = document.activeElement;
+            if ((0, rdpClient_1.isRDPElement)(focused) && session.overlay.contains(focused)) {
+                return true;
+            }
+            await new Promise(resolve => setTimeout(resolve, 16));
+        }
+        session.log.push('keys: the desktop did not take the keyboard');
+        return false;
+    }
+    /**
+     * Saves the remote frame as a PNG in Downloads (never overwriting) and copies it to the clipboard. The canvas is
+     * at the remote resolution, so this is the full picture whatever the pane's size. Returns the file.
+     */
+    async saveScreenshot(pane) {
+        const session = this.sessions.get(pane);
+        const canvas = session?.state === 'connected' ? session.canvas() : null;
+        if (!session || !canvas) {
+            return null;
+        }
+        try {
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (!blob) {
+                throw new Error('the picture could not be encoded');
+            }
+            const png = Buffer.from(await blob.arrayBuffer());
+            const dir = path.join(os.homedir(), 'Downloads');
+            const now = new Date();
+            const two = (n) => String(n).padStart(2, '0');
+            const stamp = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} at ${two(now.getHours())}.${two(now.getMinutes())}.${two(now.getSeconds())}`;
+            const name = `Screenshot ${session.spec.name} ${stamp}`.replace(/[\\/:*?"<>|]/g, '-');
+            await fs.promises.mkdir(dir, { recursive: true });
+            const file = (0, fileTransfer_1.uniquePath)(path.join(dir, `${name}.png`));
+            await fs.promises.writeFile(file, png, { flag: 'wx' });
+            session.log.push(`screenshot: saved ${file}`);
+            let copied = true;
+            try {
+                const { clipboard, nativeImage } = require('electron');
+                clipboard.writeImage(nativeImage.createFromBuffer(png));
+            }
+            catch (e) {
+                copied = false;
+                session.log.push(`screenshot: clipboard: ${e?.message ?? e}`);
+            }
+            session.files?.toast(`Screenshot saved to ${path.basename(dir)}${copied ? ' and copied to the clipboard' : ''}`, [{
+                    label: process.platform === 'darwin' ? 'Show in Finder' : 'Show in folder',
+                    run: () => require('electron').shell.showItemInFolder(file),
+                }]);
+            return file;
+        }
+        catch (e) {
+            session.log.push(`screenshot: ${e?.message ?? e}`);
+            this.notifications.error(`Couldn't save the screenshot: ${e?.message ?? e}`);
+            return null;
+        }
+    }
+    labelOnFocus(pane, session) {
+        // Tabby emits focused$ again for clicks inside an already-focused pane, and also emits it for every child
+        // when entering a split tab. Only the foreground desktop's transition into focus starts the overlay timer.
+        if (session.state !== 'connected' || !session.visible || !this.showsInFront(session) || session.labelFocused) {
+            return;
+        }
+        session.labelFocused = true;
+        this.label(pane, session);
+    }
+    /**
+     * Which desktop a pane shows, for a moment (connected, shown, focused), like a TV naming its input. By default only
+     * where nothing else says: in a split, whose pane headers name the SSH connection, and for a desktop other than
+     * that connection's own (behind the host, or where ssh was typed on to).
+     */
+    label(pane, session, always = false) {
+        // The overlay is cosmetic: whatever goes wrong with it, reading its settings included, mustn't fail the connection
+        // it names (see run()).
+        try {
+            const target = session.remote;
+            const osd = (0, osd_1.osdSettings)(this.config.store.remoteDesktop?.osd);
+            if (session.state !== 'connected' || !session.visible || !target || osd.show === 'off' && !always) {
+                return;
+            }
+            const inSplit = pane.parent instanceof tabby_core_1.SplitTabComponent && pane.parent.getAllTabs().length > 1;
+            const own = session.spec.id === desktops_1.OWN_DESKTOP;
+            if (osd.show === 'auto' && !always && !inSplit && own && !target.via) {
+                return;
+            }
+            // A desktop named after its host already says where it is ("buildhost desktop (xrdp)").
+            const through = own ? target.via : target.direct || session.spec.name.startsWith(target.label) ? null : target.label;
+            const size = session.remoteSize ? `${session.remoteSize.width}×${session.remoteSize.height}` : '';
+            session.flashLabel(own ? target.label : session.spec.name, [through ? `via ${through}` : '', size].filter(Boolean).join(' · '), osd);
+        }
+        catch (e) {
+            session.log.push(`overlay: ${e?.message ?? e}`);
+        }
+    }
+    /** Shows the on-screen display on every desktop showing now, whatever `show` says (to try the settings). */
+    showOsdEverywhere() {
+        let shown = 0;
+        for (const [pane, session] of this.sessions) {
+            if (session.state === 'connected' && session.visible) {
+                this.label(pane, session, true);
+                shown++;
+            }
+        }
+        return shown;
+    }
+    /**
+     * The one-time tip (see RemoteDesktopHelp.tipOnce), once a desktop is connected and showing. Closing it (Got it, or
+     * by itself after a while) gives the desktop the keyboard back only if its pane is the one in front by then: the
+     * user may have gone to another pane, in another tab too, which would lose the keyboard (and this computer's
+     * clipboard) to it. The pane takes it back when it gets the focus again.
+     */
+    tip(pane, session) {
+        if (session.state === 'connected' && session.visible) {
+            this.help.tipOnce(session.overlay, this.hasConsole(pane), () => session.visible && this.showsInFront(session) && session.focusDesktop());
+        }
+    }
+    /** The open desktops, for the settings page (and bug reports): where they are, and their logs. */
+    sessionSummaries() {
+        this.prune();
+        return [...this.sessions.values()].map(session => ({
+            name: session.spec.name,
+            where: session.remote && !session.remote.direct ? session.remote.label : null,
+            state: session.state === 'connected' ? (session.visible ? 'connected, showing' : 'connected, in the background')
+                : session.state === 'connecting' ? 'connecting' : 'not connected',
+            log: [...session.log],
+        }));
+    }
+    /**
+     * The desktops sent the microphone right now (the remote has it open), for the indicator in Tabby's header
+     * (header.ts), and whether each is in view, where the dot on it says so too.
+     */
+    microphoneUsers() {
+        this.prune();
+        return [...this.sessions].filter(([, session]) => session.mic?.capturing)
+            .map(([pane, session]) => ({ pane, name: session.spec.name, inView: this.inView(pane, session) }));
+    }
+    /** Stops sending the microphone to the pane's desktop at once, and on its later connections (see microphoneStopped). */
+    stopMicrophone(pane) {
+        const session = this.sessions.get(pane);
+        if (!session) {
+            return;
+        }
+        this.microphoneStopped.add(session.key);
+        session.log.push('microphone: stopped for this desktop, its reconnects included');
+        session.mic?.turnOff();
+        this.changed$.next();
+    }
+    /** Whether this connection's client supports microphone redirection. */
+    canUseMicrophone(pane) {
+        return this.sessions.get(pane)?.client === 'ironrdp';
+    }
+    /** Whether the microphone was stopped for the pane's desktop (see stopMicrophone). */
+    microphoneStoppedFor(pane) {
+        const session = this.sessions.get(pane);
+        return !!session && this.microphoneStopped.has(session.key);
+    }
+    /**
+     * Sends the microphone to the pane's desktop again, after a stop: when it asks for it, at once if it has it open,
+     * as long as the setting is on.
+     */
+    resumeMicrophone(pane) {
+        const session = this.sessions.get(pane);
+        if (!session || !this.microphoneStopped.delete(session.key)) {
+            return;
+        }
+        session.log.push('microphone: sent to this desktop again');
+        if (this.settings().microphone) {
+            session.mic?.turnOn();
+        }
+        this.changed$.next();
+    }
+    /** Brings the pane's desktop on screen: its tab, the pane within a split, and the desktop over the console. */
+    async bringForward(pane) {
+        if (this.sessions.has(pane)) {
+            this.selectPane(pane);
+            await this.showDesktop(pane);
+        }
+    }
+    /**
+     * The microphone of the pane's desktop started or stopped. The dot on the desktop shows only while the desktop
+     * does; the microphone in Tabby's header (header.ts) shows whatever is in front, and over the window when there is
+     * no header (full screen). The remote decides when it takes the microphone, so a capture that starts while its
+     * desktop isn't in view (the console in front, its tab in the background, the window hidden) is also said in a note,
+     * at most once a minute each time the desktop is opened.
+     */
+    microphoneChanged(pane, session, mic) {
+        session.overlay.classList.toggle('trd-mic-on', mic.capturing);
+        this.changed$.next();
+        if (mic.capturing && !this.inView(pane, session) && Date.now() - (this.microphoneNoted.get(session) ?? 0) > 60000) {
+            this.microphoneNoted.set(session, Date.now());
+            session.log.push('microphone: capturing while the desktop isn\'t in view');
+            // What the plugin knows is that the desktop asked for the microphone and gets it, not what it does with it.
+            this.zone.run(() => this.notifications.info(`${session.spec.name} is receiving your microphone, and that desktop isn't showing. ` +
+                'A red microphone in Tabby\'s header (in full screen, at the top of the window) shows while it does: click it to show the ' +
+                'desktop, or to stop sending the microphone there.'));
+        }
+    }
+    /**
+     * Whether the pane's desktop is in view: shown over its console, not behind a pane maximized over it (see
+     * behindMaximized), in the active tab, in a window that isn't hidden.
+     */
+    inView(pane, session) {
+        return session.visible && !this.behindMaximized(pane) && this.topTabOf(pane) === this.app.activeTab && document.visibilityState !== 'hidden';
+    }
+    /**
+     * The certificates remembered for desktops and gateways (`remoteDesktop.trustedCertificates`), with how each was
+     * trusted where that is known (see RememberedCertificate).
+     */
+    trustedCertificates() {
+        const list = this.config.store.remoteDesktop?.trustedCertificates;
+        return (Array.isArray(list) ? list : [])
+            .filter((e) => typeof e?.desktop === 'string' && typeof e?.sha256 === 'string')
+            .map((e) => ({ desktop: e.desktop, sha256: (0, rdcleanpath_1.normalizeFingerprint)(e.sha256) || e.sha256, ...typeof e.authority === 'boolean' ? { authority: e.authority } : {} }));
+    }
+    /**
+     * Forgets one remembered certificate (by session key). The next connection asks about the one it meets (a desktop
+     * connected to directly, a gateway), unless an authority vouches for it; one behind an SSH host remembers it.
+     */
+    forgetCertificate(key) {
+        const store = this.config.store.remoteDesktop;
+        store.trustedCertificates = (Array.isArray(store.trustedCertificates) ? store.trustedCertificates : []).filter((e) => e?.desktop !== key);
+        // What else was decided about that server goes with it: it is asked again.
+        store.withoutNla = (Array.isArray(store.withoutNla) ? store.withoutNla : []).filter((e) => e?.desktop !== key);
+        this.config.save();
+        this.changed$.next();
+    }
+    /**
+     * Whether the desktop was allowed to sign in without Network Level Authentication (see refusedWithoutNla) with the
+     * certificate remembered for it now.
+     */
+    signsInWithoutNla(key) {
+        const allowed = this.withoutNlaCertificate(key);
+        return !!allowed && allowed === this.trustedCertificates().find(e => e.desktop === key)?.sha256;
+    }
+    /** The split tab holding the pane, if it has more than one pane. */
+    splitOf(pane) {
+        const split = this.app.tabs.find(t => t instanceof tabby_core_1.SplitTabComponent && t.getAllTabs().includes(pane));
+        return split && split.getAllTabs().length > 1 ? split : null;
+    }
+    /** The other connected desktops in the pane's tab that take input (not view only), with their sessions. */
+    othersInTab(pane) {
+        const split = this.splitOf(pane);
+        return split ? split.getAllTabs().filter(p => p !== pane).map(p => ({ pane: p, session: this.sessions.get(p) }))
+            .filter(({ session }) => session?.state === 'connected' && !session.viewOnly && session.ui) : [];
+    }
+    /**
+     * Whether the pane's desktop gets what is pasted or typed into all desktops of its tab: connected, taking input, and
+     * showing. One whose console is in front doesn't: nothing on screen would say that it gets them (its label is on its
+     * hidden layer), and the pane shows a terminal. Nor does one behind a pane maximized over it (see behindMaximized).
+     */
+    takesAll(pane, session) {
+        return !!session && session.state === 'connected' && !session.viewOnly && !!session.ui && session.visible && !this.behindMaximized(pane);
+    }
+    /** How many desktops in the pane's tab would get a paste or typing (itself included), when that's more than one. */
+    desktopsInTab(pane) {
+        return this.othersInTab(pane).filter(other => this.takesAll(other.pane, other.session)).length + (this.takesAll(pane, this.sessions.get(pane)) ? 1 : 0);
+    }
+    isBroadcast(pane) {
+        const split = this.splitOf(pane);
+        return !!split && this.broadcast.has(split);
+    }
+    /** Keys typed on one desktop of the pane's tab go to all of them, or no longer; each shows it while it does. */
+    setBroadcast(pane, on) {
+        const split = this.splitOf(pane);
+        if (!split) {
+            return;
+        }
+        if (!on && this.broadcast.has(split)) {
+            // The keyups of keys held right now (the shortcut's own modifiers) won't be copied any more.
+            this.othersInTab(pane).forEach(other => other.session.releaseKeys());
+        }
+        on ? this.broadcast.add(split) : this.broadcast.delete(split);
+        for (const p of split.getAllTabs()) {
+            const session = this.sessions.get(p);
+            session?.overlay.classList.toggle('trd-broadcast-on', on);
+            session?.log.push(`typing into all desktops: ${on ? 'on' : 'off'}`);
+        }
+        this.changed$.next();
+    }
+    /**
+     * A key the pane's desktop was sent (see DesktopKeyboard): noted as held there or let go, and copied to the other
+     * desktops of a tab typing into all.
+     */
+    broadcastKey(pane, type, init) {
+        this.sessions.get(pane)?.noteKey(type, init);
+        if (!this.isBroadcast(pane)) {
+            return;
+        }
+        for (const { pane: other, session } of this.othersInTab(pane)) {
+            // Only to the desktops showing (see takesAll). A key let go goes wherever it went down, so that none stays
+            // held on a desktop hidden since.
+            if (!this.takesAll(other, session) && !(type === 'keyup' && init.code && session.keysDown.has(init.code))) {
+                continue;
+            }
+            try {
+                session.ui.sendKeyboardEvent(new KeyboardEvent(type, { ...init, cancelable: true }));
+                session.noteKey(type, init);
+            }
+            catch (e) {
+                session.log.push(`typing into all desktops: ${e?.message ?? e}`);
+            }
+        }
+    }
+    /**
+     * Pastes on every connected desktop in the pane's tab: files copied here are offered to each first (see
+     * FileTransfer.pasteClipboardFiles); text and pictures are sent to each, since only the desktop with the focus
+     * follows this computer's clipboard on its own. Then Ctrl+V on each, in whatever window is active there. Only the
+     * desktops showing get it (see takesAll). Those that don't take this computer's clipboard are left out, Ctrl+V
+     * included (it would paste something else there), and the pane says which.
+     */
+    pasteToAll(pane) {
+        const all = [...this.sessions.get(pane) ? [{ pane, session: this.sessions.get(pane) }] : [], ...this.othersInTab(pane)]
+            .filter(({ pane: into, session }) => this.takesAll(into, session));
+        const { targets, left, note } = (0, clipboard_1.splitPaste)(all, ({ session }) => this.clipboardWaysOf(session), ({ session }) => session.spec.name);
+        if (note) {
+            left.forEach(({ session }) => session.log.push('paste to all desktops: left out: this computer\'s clipboard doesn\'t go to this desktop'));
+            const own = this.sessions.get(pane);
+            if (own?.visible && own.files) {
+                own.files.toast(note);
+            }
+            else {
+                this.notifications.info(note);
+            }
+        }
+        for (const { pane: into, session } of targets) {
+            // Each pastes once it has taken in the new clipboard, however long that takes it.
+            const offered = session.files?.pasteClipboardFiles() ?? false;
+            // Taken with nothing it could send (see FileTransfer.pasteClipboardFiles, which logs why): the remote
+            // wasn't asked, and didn't refuse anything.
+            const nothing = offered && session.files.nothingOffered;
+            (offered ? session.files.offerAnswered() : this.sendClipboard(session)).then(ok => {
+                if (!ok) {
+                    session.log.push(nothing ? 'paste to all desktops: no Ctrl+V: none of the files copied here could be sent'
+                        : `paste to all desktops: the remote refused the ${offered ? 'files' : 'clipboard'}`);
+                    return;
+                }
+                // That can take seconds. Ctrl+V goes only if the desktop still takes a paste from here: not once the
+                // clipboard narrowed for it, or it went view only, out of sight or away meanwhile (`visible` stays true
+                // in a tab in the background, which isn't in view).
+                if (this.sessions.get(into) !== session || !this.takesAll(into, session) || !this.inView(into, session) || !this.clipboardWaysOf(session).toRemote) {
+                    session.log.push('paste to all desktops: no Ctrl+V: the desktop stopped taking a paste from here meanwhile');
+                    return;
+                }
+                try {
+                    session.ui.ctrlV();
+                    session.log.push('keys: Ctrl+V (paste to all desktops)');
+                }
+                catch (e) {
+                    session.log.push(`paste to all desktops: ${e?.message ?? e}`);
+                }
+            });
+        }
+        return targets.length;
+    }
+    /**
+     * Sends this computer's clipboard (text, a picture) to the session's desktop, whether it has the focus or not.
+     * Resolves once the remote has taken it in (true) or refused it (false); true as well when there was nothing to
+     * send, or no answer came: a paste then gets what that desktop has.
+     */
+    async sendClipboard(session) {
+        // Not where it doesn't go (pasteToAll leaves those desktops out before this).
+        if (!this.clipboardWaysOf(session).toRemote) {
+            return false;
+        }
+        // FreeRDP's generation-tagged acknowledgements are for file offers only. Text keeps
+        // the original short settling delay instead of waiting for an unrelated file event.
+        const answered = (session.client !== 'freerdp' ? session.files?.clipboardAnswered() : undefined)
+            ?? new Promise(resolve => setTimeout(() => resolve(true), 300));
+        try {
+            await session.ui.sendClipboardData();
+        }
+        catch (e) {
+            // Nothing it can send (an empty clipboard, a kind it doesn't carry).
+            session.log.push(`paste to all desktops: clipboard not sent: ${e?.backtrace?.() ?? e?.message ?? e}`);
+            return true;
+        }
+        return answered;
+    }
+    /** Resolves when the pane's desktop has taken in the files just offered to it, so a paste then gets them. */
+    pasteReady(pane) {
+        return this.sessions.get(pane)?.files?.offerAnswered() ?? Promise.resolve(true);
+    }
+    /** ⌘V on the pane's desktop: offers files copied here for it (see FileTransfer.pasteClipboardFiles). */
+    pasteClipboardFiles(pane) {
+        const session = this.sessions.get(pane);
+        return !!session?.files && this.isConnected(pane) && !session.viewOnly && session.files.pasteClipboardFiles();
+    }
+    /** Status log of the pane's desktop session (for tests and troubleshooting). */
+    logOf(pane) {
+        return this.sessions.get(pane)?.log ?? [];
+    }
+    /**
+     * The diagnostic log file of a desktop just opened, while the setting is on: the lines of its log (status, errors)
+     * as they come, and IronRDP's log at the chosen level (see loadIronRDP), stamped and washed (see diagnosticLog.ts).
+     */
+    startDiagnostics(session) {
+        const level = this.settings().diagnosticLog;
+        if (level === 'off') {
+            return;
+        }
+        const versions = process.versions;
+        const header = [
+            `tabby-rdp ${(0, updates_1.installedVersion)()} on ${process.platform} ${os.release()} (${process.arch}); Electron ${versions.electron ?? 'unknown'}, Node ${versions.node ?? 'unknown'}`,
+        ];
+        const diagnostics = new diagnosticLog_1.DiagnosticLog(this.logFolder(), session.spec.name, level, () => session.proxy?.token, header);
+        session.diagnostics = diagnostics;
+        // The status lines carry a stamp of their own already.
+        session.log.tee = line => diagnostics.line('plugin', line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ''));
+        session.log.push(`diagnostics: writing ${diagnostics.file}`);
+        // The PDU trace goes with the log, as OTLP/JSON (see pduTrace.ts and tools/pdu-trace).
+        session.trace = new pduTrace_1.PduTrace();
+        session.traceFile = diagnostics.file.replace(/\.log$/, '') + '.otlp.json';
+        session.log.push(`pdu trace: writing ${session.traceFile}`);
+    }
+    /**
+     * The PDU trace's view of this side while the connection lasts: the canvas (its size and each region drawn),
+     * and a save of the trace every two minutes, so that a crash keeps most of it.
+     */
+    watchTrace(session) {
+        const trace = session.trace;
+        if (!trace) {
+            return;
+        }
+        // IronRDP reveals its canvas asynchronously: look again for a moment.
+        let attempts = 20;
+        const watch = () => {
+            const canvas = session.state === 'connected' ? session.canvas() : null;
+            if (canvas) {
+                session.traceStop?.();
+                session.traceStop = trace.watchCanvas(canvas);
+            }
+            else if (attempts-- > 0) {
+                setTimeout(watch, 100);
+            }
+        };
+        watch();
+        const timer = setInterval(() => { void session.saveTrace(); }, 120_000);
+        session.onConnectionEnd(() => clearInterval(timer));
+    }
+    /** Where the diagnostic log files go (see diagnosticLog.ts). */
+    logFolder() {
+        return (0, diagnosticLog_1.logDirectory)(this.platform.getConfigPath());
+    }
+    /** Opens the diagnostic log folder in the file manager, making it first. */
+    showLogFolder() {
+        const dir = this.logFolder();
+        try {
+            fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        }
+        catch (error) {
+            this.notifications.error(`The log folder could not be made: ${error?.message ?? error}`);
+            return;
+        }
+        this.platform.openPath(dir);
+    }
+    /** IronRDP for a session: at the diagnostic log's level, into its file, while one is written; else the console. */
+    loadIronRDP(session) {
+        const diagnostics = session.diagnostics;
+        if (diagnostics) {
+            return this.ironrdp.create(diagnostics.level.toUpperCase(), line => diagnostics.line('ironrdp', line));
+        }
+        let level = 'INFO';
+        try {
+            level = localStorage.getItem('trdLogLevel') || level;
+        }
+        catch { }
+        return this.ironrdp.create(level);
+    }
+    /**
+     * Where to connect and as whom. The host's own desktop: the setup script (grd, generated credentials), or, where
+     * it finds xrdp or Windows instead of GNOME, as below. Others: the saved account, or the sign-in form (retryError: after a
+     * failed sign-in).
+     */
+    async endpointFor(pane, target, spec, session, automatic, retryError) {
+        // A Windows host is known from an earlier connect: no setup to run there (it would only fail again).
+        if (spec.id === desktops_1.OWN_DESKTOP && !retryError && this.ownDesktops.get(target.key)?.kind !== 'windows') {
+            session.status(`Preparing the remote desktop on ${target.label}…`);
+            const endpoint = await this.setUp(pane, target);
+            this.ownDesktops.set(target.key, { kind: endpoint.kind, xrdpPort: endpoint.xrdpPort, xrdpUser: endpoint.xrdpUser });
+            endpoint.notes?.forEach(note => session.log.push(`setup: ${note}`));
+            // Only the setup knows which desktop the host has; the session follows it (graphics, sign-in, resizing). It is
+            // the host's word about itself, which spares no question (see DesktopSpec.kindTrusted).
+            spec.kind = endpoint.kind;
+            if (endpoint.kind === 'windows') {
+                session.log.push('setup: the SSH host runs Windows; its own desktop is its RDP server');
+            }
+            if (endpoint.kind === 'gnome') {
+                let gnome = endpoint;
+                const chosen = this.openChoices.get(pane);
+                this.openChoices.delete(pane);
+                // An automatic reconnect also gives way to a take-over whose connection isn't up yet: one that happened
+                // when this desktop dropped (the host says how long ago, so the clocks needn't agree).
+                const dropped = this.reconnects.get(pane)?.since;
+                const displaced = automatic && gnome.takenOver !== undefined && dropped !== undefined &&
+                    Math.abs(gnome.takenOver - (Date.now() - dropped) / 1000) < 10;
+                if (gnome.clients || displaced) {
+                    const choice = chosen ?? await this.openElsewhere(pane, target, spec, session, automatic);
+                    if (!choice) {
+                        return 'stopped';
+                    }
+                    if (choice === 'take') {
+                        session.status(`Taking over the desktop on ${target.label}…`);
+                        gnome = await this.setUp(pane, target, true);
+                        session.log.push(`setup: took the desktop over (${endpoint.clients} other connection(s))`);
+                    }
+                    else {
+                        session.log.push(`setup: a screen of its own, besides ${endpoint.clients} other connection(s)`);
+                    }
+                }
+                return { host: '127.0.0.1', port: gnome.port, credentials: { username: gnome.username, password: gnome.password }, remember: false, certificate: gnome.certificate };
+            }
+            spec.host = '127.0.0.1';
+            spec.port = endpoint.port;
+            spec.username ??= endpoint.username;
+        }
+        // A Hyper-V VM's console: which session the guest takes right now (enhanced once its Remote Desktop Services
+        // are up, the basic console before that and for guests that have none). The sign-in is the host's.
+        let hyperv;
+        if (spec.hyperv) {
+            session.status(`Connecting to ${spec.name} via ${target.label}…`);
+            const state = await (0, hyperv_1.hyperVState)(target, spec.hyperv);
+            if (!state.running) {
+                throw new Error(`${spec.name} isn't running`);
+            }
+            hyperv = state.enhanced ? 'enhanced' : 'basic';
+            session.log.push(`hyper-v: ${hyperv === 'enhanced' ? 'an enhanced session' : 'the basic console (the guest takes no enhanced session now)'}`);
+            // The SSH user is who to try first: it got to list the VMs.
+            spec.username ??= (0, desktops_1.keyUser)(target.key) || undefined;
+        }
+        // A saved account (Settings): its user name, and its password from the keychain. One that has none yet, or that
+        // this desktop just refused, is asked for here and saved for every desktop that uses the account.
+        const account = spec.account ? this.accounts().find(a => a.id === spec.account) : undefined;
+        if (spec.account && !account) {
+            session.log.push('sign-in: its saved account no longer exists; asking');
+        }
+        const again = this.askAgain.delete(pane);
+        // A desktop whose account is gone asks, rather than falling back to a login of its own saved earlier.
+        let saved = retryError || again || spec.account && !account ? null : await (0, signin_1.loadCredentials)(account ? (0, accounts_1.accountKey)(account.id) : session.credentialKey);
+        // Saved before 0.5.6, under the address alone, by whichever profile for it signed in first: this desktop's
+        // once it is for this desktop's user (another profile's is left for that one), and from now on kept as such.
+        if (saved && !account && session.user && !(0, desktops_1.isLoginOf)(saved.username, session.user)) {
+            // Kept for this desktop's user by a version that saved another login there: not this desktop's.
+            session.log.push(`sign-in: the saved password is for ${saved.username}, not ${session.user}; asking`);
+            saved = null;
+        }
+        // A password saved before 0.5.6 named its user without a domain where the profile gave the domain on its own: one
+        // another profile at the address could be for too (alice, of another domain) stays where it is, and this asks.
+        const former = session.formerCredentialKey;
+        if (!saved && !retryError && !again && !spec.account && former) {
+            const others = this.directInUse().profiles.filter(p => p.id === spec.id && p.scope === (0, signin_1.gatewayScope)(spec.gateway) && p.who !== session.user);
+            saved = await (0, signin_1.adoptCredentials)(former, session.credentialKey, found => (0, desktops_1.isLoginOf)(found.username, session.user) && !others.some(p => (0, desktops_1.isLoginOf)(found.username, p.who)));
+            if (saved) {
+                session.log.push(`sign-in: the password saved for this address as ${saved.username}, now kept for that user`);
+            }
+        }
+        if (saved && account && saved.username !== (0, accounts_1.signInName)(account)) {
+            // Kept for an earlier user name of the account (its change didn't reach the store): not this one's.
+            session.log.push(`sign-in: the account's saved password is for ${saved.username}, not ${(0, accounts_1.signInName)(account)}; asking`);
+            saved = null;
+        }
+        if (saved) {
+            if (account) {
+                session.log.push(`sign-in: the saved account "${account.name}"`);
+            }
+            return { host: spec.host, port: spec.port, credentials: account ? { username: (0, accounts_1.signInName)(account), password: saved.password } : saved, remember: false, domain: account ? account.domain ?? '' : undefined, hyperv };
+        }
+        session.status('');
+        const mark = (0, signin_1.forgetMark)();
+        const accountRevision = account && this.accountRevisions.capture(account);
+        // The host's own desktops (its own, or its xrdp besides GNOME) and direct ones need no "via". A machine reached
+        // with ssh typed in a host's console says which host: that host is what leads there.
+        const hostOwn = spec.id === desktops_1.OWN_DESKTOP || spec.kind === 'xrdp' && spec.host === '127.0.0.1';
+        const via = !target.via ? target.label : hostOwn ? target.via : `${target.label}, through ${target.via}`;
+        const asked = (0, signin_1.askCredentials)(session.overlay, {
+            title: spec.hyperv ? `Sign in to ${target.label}${target.via ? ` (via ${target.via})` : ''}, to open ${spec.name}`
+                : hostOwn && !target.via || target.direct ? `Sign in to ${spec.name}` : `Sign in to ${spec.name} (via ${via})`,
+            username: account ? (0, accounts_1.signInName)(account) : spec.username,
+            error: [retryError, account && accountRevision === undefined ? accountRevisions_1.ACCOUNT_REMEMBER_UNAVAILABLE : ''].filter(Boolean).join(' '),
+            canRemember: !account || accountRevision !== undefined,
+            account: account?.name,
+        }, session.disposed);
+        // Only in the pane in front, as when connected (see run()): the form gets the keyboard when its pane does.
+        if (session.visible && this.inFront(pane)) {
+            setTimeout(() => session.visible && this.showsInFront(session) && session.focusDesktop());
+        }
+        const entered = await asked;
+        // Signed in as another user than the desktop names: kept for that user, not as this desktop's own, and that
+        // user's desktop from now on (see paneWithDesktopFor).
+        const as = entered && !account && session.user ? (0, desktops_1.signsInAs)({ username: entered.username, domain: spec.domain }) : '';
+        if (as && as !== session.user) {
+            session.who = whoOf(spec, as);
+        }
+        return entered && {
+            host: spec.host, port: spec.port, credentials: entered, remember: entered.remember, domain: account ? account.domain ?? '' : undefined,
+            saveKey: account && (0, accounts_1.accountKey)(account.id), saveLabel: account && `saved account ${account.name}`, saveFor: account && (0, accounts_1.signInName)(account),
+            ...as && as !== session.user ? { saveUser: as } : {},
+            hyperv, mark, accountRevision,
+        };
+    }
+    async connect(pane, target, spec, session) {
+        const alive = () => this.sessions.get(pane) === session;
+        let retryError;
+        // Automatic reconnects never start a desktop (`wake`): it may have been shut down on purpose.
+        const automatic = this.reconnects.has(pane);
+        // A desktop that was just started can answer before it takes connections: a few more tries, same account.
+        let woken = false;
+        let startupRetries = 0;
+        let endpoint = null;
+        let gatewayError;
+        try {
+            // Discovered Hyper-V consoles have no per-desktop editor. Keep those on their supported client
+            // when FreeRDP is only the global default; an explicit unsupported override is still refused below.
+            const preferred = this.settingsFor(session).client;
+            const client = this.effectiveClient(spec.client, !!spec.hyperv);
+            if (client !== preferred) {
+                session.log.push('client: using IronRDP because the global FreeRDP default is unavailable for this desktop on this computer');
+            }
+            session.client = client;
+            if (client !== 'ironrdp') {
+                if (spec.hyperv) {
+                    throw new Error('FreeRDP does not support Hyper-V consoles in Tabby yet. Choose IronRDP for this desktop.');
+                }
+                (0, freerdpWasm_1.requireFreeRDPWasm)();
+            }
+            const gateway = spec.gateway ? (0, gateway_1.parseGateway)(spec.gateway) : null;
+            if (spec.gateway && !gateway) {
+                throw new Error(`"${spec.gateway}" isn't a gateway's address (a name or address, or name:port)`);
+            }
+            if (spec.wake) {
+                const woke = await this.wakeIfDown(pane, target, spec, session, automatic);
+                if (woke === null) {
+                    return;
+                }
+                woken = woke;
+            }
+            // Signing in to a Windows account can take a few tries; a GNOME desktop the plugin set up can't fail that way.
+            for (let attempt = 0;; attempt++) {
+                // Resolve availability before opening a credential form; a missing native build asks for no password.
+                const backend = client !== 'ironrdp' ? Promise.resolve({ client }) : this.loadIronRDP(session);
+                const [asked, rdp] = await Promise.all([endpoint ?? this.endpointFor(pane, target, spec, session, automatic, retryError), backend]);
+                if (!alive()) {
+                    return;
+                }
+                if (asked === 'stopped') {
+                    // Not connecting: the reason and what to do instead are on the layer already.
+                    session.state = 'ended';
+                    this.changed$.next();
+                    this.cancelReconnect(pane);
+                    return;
+                }
+                if (!asked) {
+                    session.state = 'ended';
+                    this.changed$.next();
+                    this.cancelReconnect(pane);
+                    session.status('Sign-in cancelled.', [{ label: 'Sign in', run: () => this.reopen(pane, spec) }]);
+                    return;
+                }
+                endpoint = asked;
+                session.remote = target;
+                session.pinnedCertificate = asked.certificate ?? null;
+                // A gateway with a saved account of its own: its password, asked for when there is none or it was refused.
+                if (gateway && spec.gatewayAccount && !asked.gatewayAccount) {
+                    const signIn = await this.gatewayAccountFor(spec, session, gateway, gatewayError);
+                    if (!alive()) {
+                        return;
+                    }
+                    if (signIn === null) {
+                        session.state = 'ended';
+                        this.changed$.next();
+                        this.cancelReconnect(pane);
+                        session.status('Sign-in cancelled.', [{ label: 'Sign in', run: () => this.reopen(pane, spec) }]);
+                        return;
+                    }
+                    asked.gatewayAccount = signIn;
+                }
+                // The proxy outlives an attempt: it reads the sign-in of the attempt it serves. One whose network helper
+                // stopped (it failed, or was killed) is replaced: nothing connects there any more.
+                if (session.proxy?.ended) {
+                    session.log.push('proxy: its network helper has stopped; starting another');
+                    session.proxy.close();
+                    session.proxy = null;
+                }
+                if (!session.proxy && client === 'ironrdp') {
+                    const proxy = await (0, rdcleanpath_1.startRDCleanPathProxy)(
+                    // A desktop connected to directly is reached by the proxy's own connection; one behind an SSH host
+                    // through a channel of the SSH connection, carried to the proxy.
+                    async (_destination, signal) => gateway ? this.throughGateway(target, spec, session, gateway, endpoint, signal)
+                        : target.direct ? { direct: { host: asked.host, port: asked.port } } : target.openTcp(asked.host, asked.port), (fingerprint, valid, reason, details) => this.checkCertificate(session, fingerprint, valid, reason, details), m => session.log.push(m), {
+                        autologon: spec.kind === 'xrdp',
+                        withoutNla: () => this.checkWithoutNla(session),
+                        // Let through before TLS: the permission is held to the certificate the server then shows.
+                        withoutNlaCertificate: fingerprint => this.holdWithoutNla(session, fingerprint),
+                        // A desktop connected to directly is checked against its name and this computer's
+                        // certificate authorities (see checkTrusted). One behind an SSH host goes by that host's
+                        // names, which its certificate can't be checked against: trusted on first use.
+                        serverName: target.direct ? serverNameOf(asked.host) : undefined,
+                        // The PDU trace reads the relayed stream (see pduTrace.ts), while the diagnostic log is on.
+                        tap: session.trace ? (direction, data, kind) => {
+                            if (kind === 'x224') {
+                                session.trace?.x224(direction, data);
+                            }
+                            else {
+                                session.trace?.stream(direction, data);
+                            }
+                        } : undefined,
+                    });
+                    // The desktop was closed while the proxy started: closing it found no proxy, and nothing else would.
+                    if (!alive()) {
+                        proxy.close();
+                        return;
+                    }
+                    session.proxy = proxy;
+                }
+                const outcome = await this.run(pane, target, spec, session, rdp, asked);
+                if (outcome.certificate && alive()) {
+                    // A changed certificate, now trusted: the same account again, without asking for it again.
+                    if (await this.refusedCertificate(pane, target, spec, session, asked, outcome.certificate)) {
+                        continue;
+                    }
+                    return;
+                }
+                if (outcome.withoutNla && alive()) {
+                    // Allowed now: the same account again, without asking for it again.
+                    if (await this.refusedWithoutNla(pane, target, spec, session)) {
+                        continue;
+                    }
+                    return;
+                }
+                if (outcome.gatewayRefused && asked.gatewayAccount && attempt < 5 && alive()) {
+                    // The gateway's own account was refused: asked for again, the desktop's sign-in kept.
+                    gatewayError = outcome.signInFailed;
+                    asked.gatewayAccount = undefined;
+                    continue;
+                }
+                if (outcome.signInFailed && this.signsIn(spec) && attempt < 5 && alive()) {
+                    // The desktop's own saved account goes. A shared one stays until a new password is entered: this
+                    // desktop refusing it doesn't make it wrong for the others.
+                    await (0, signin_1.forgetCredentials)(session.credentialKey);
+                    retryError = outcome.signInFailed;
+                    endpoint = null;
+                    continue;
+                }
+                if (spec.wake && !outcome.connected && !outcome.signInFailed && alive()) {
+                    if (woken && startupRetries < 3) {
+                        startupRetries++;
+                        session.log.push(`wake: not taking connections yet: ${outcome.error ?? outcome.reason ?? 'unknown error'}`);
+                        session.status(`${spec.name} is still starting…`);
+                        await this.zone.runOutsideAngular(() => new Promise(resolve => setTimeout(resolve, 5000)));
+                        continue;
+                    }
+                    // It answered before, but not now: it may have been shut down since.
+                    if (!woken && !automatic) {
+                        const woke = await this.wakeIfDown(pane, target, spec, session, false);
+                        if (woke === null) {
+                            return;
+                        }
+                        if (woke) {
+                            woken = true;
+                            continue;
+                        }
+                    }
+                }
+                if (alive()) {
+                    this.afterEnd(pane, target, spec, session, outcome);
+                }
+                return;
+            }
+        }
+        catch (e) {
+            if (alive()) {
+                this.afterEnd(pane, target, spec, session, { connected: false, error: e?.message ?? String(e) });
+            }
+        }
+    }
+    /**
+     * The sign-in to a desktop's RD Gateway with the saved account it names: the account's password from the keychain,
+     * or asked for (when none is saved, or `retryError`: the gateway just refused it). A removed or missing account
+     * always asks for separate credentials; null when the form was cancelled.
+     */
+    async gatewayAccountFor(spec, session, gateway, retryError) {
+        const account = this.accounts().find(a => a.id === spec.gatewayAccount);
+        if (!account) {
+            session.log.push('gateway: asking for a separate account');
+        }
+        const signIn = account ? { domain: account.domain, saveKey: (0, accounts_1.accountKey)(account.id), saveLabel: `saved account ${account.name}`, saveFor: (0, accounts_1.signInName)(account), accountRevision: this.accountRevisions.capture(account) } : undefined;
+        const saved = !retryError && signIn ? await (0, signin_1.loadCredentials)(signIn.saveKey) : null;
+        if (saved && account && saved.username === (0, accounts_1.signInName)(account)) {
+            session.log.push(`gateway: the saved account "${account.name}"`);
+            return { ...signIn, credentials: { username: (0, accounts_1.signInName)(account), password: saved.password }, remember: false };
+        }
+        session.status('');
+        const asked = (0, signin_1.askCredentials)(session.overlay, {
+            title: `Sign in to the gateway ${gateway.host}, to reach ${spec.name}`,
+            username: account ? (0, accounts_1.signInName)(account) : '',
+            error: [retryError, !account && spec.gatewayAccount !== accounts_1.ASK_GATEWAY_ACCOUNT ? 'The saved gateway account no longer exists. Enter a separate account for the gateway.' : '',
+                account && signIn?.accountRevision === undefined ? accountRevisions_1.ACCOUNT_REMEMBER_UNAVAILABLE : ''].filter(Boolean).join(' '),
+            canRemember: !!signIn && signIn.accountRevision !== undefined,
+            account: account?.name,
+        }, session.disposed);
+        // Only in the pane in front (see endpointFor).
+        if (session.visible && this.showsInFront(session)) {
+            setTimeout(() => session.visible && this.showsInFront(session) && session.focusDesktop());
+        }
+        const entered = await asked;
+        return entered && { ...signIn, credentials: entered, remember: !!signIn && entered.remember };
+    }
+    /**
+     * The proxy's way to a desktop behind an RD Gateway (see GatewayUpstream): to the gateway as the SSH host (or this
+     * computer) reaches it, signed in with the gateway's own account or else the desktop's, then on to the desktop. The
+     * account goes to the proxy only once the gateway's certificate is accepted.
+     */
+    async throughGateway(target, spec, session, gateway, endpoint, signal) {
+        session.gatewayRefused = null;
+        const own = endpoint.gatewayAccount;
+        if (spec.gatewayAccount && !own) {
+            throw new Error('A separate gateway sign-in is required before connecting.');
+        }
+        if (signal?.aborted) {
+            throw new Error('the desktop was closed meanwhile');
+        }
+        const credentials = own?.credentials ?? endpoint.credentials;
+        session.log.push(`gateway: ${gateway.host}:${gateway.port}, signing in with ${own ? 'its separate account' : 'the desktop\'s sign-in'}`);
+        return {
+            gateway: { host: gateway.host, port: gateway.port },
+            target: { host: endpoint.host, port: endpoint.port },
+            via: target.direct ? { direct: { host: gateway.host, port: gateway.port } } : () => target.openTcp(gateway.host, gateway.port),
+            clientName: os.hostname(),
+            checkCertificate: (fingerprint, valid, reason, details) => this.checkGatewayCertificate(session, gateway, fingerprint, valid, reason, details),
+            account: () => ({ username: credentials.username, password: credentials.password, domain: (own ? own.domain : endpoint.domain ?? spec.domain) || undefined }),
+            // The gateway refused the account (its sign-in, or its connection authorization policy).
+            refused: message => { session.gatewayRefused = message; },
+            opened: () => {
+                // Entered a moment ago and taken by the gateway: kept, while the account is still what it was signed in as.
+                if (own?.remember && own.saveKey) {
+                    own.remember = false;
+                    const saveKey = own.saveKey;
+                    (0, signin_1.saveCredentialsIf)(saveKey, own.credentials, () => this.accountCurrent(saveKey, own.saveFor, own.accountRevision), own.saveLabel).then(saved => session.log.push(saved ? `gateway: saved as the account's password in ${(0, signin_1.storeName)()}` : 'gateway: not saved: the account changed meanwhile'), e => session.log.push(`gateway: ${(0, signin_1.storeName)()}: ${e?.message ?? e}`));
+                }
+            },
+        };
+    }
+    /** FreeRDP still uses the plugin's stream-based gateway while IronRDP's helper owns its tunnel. */
+    async throughGatewayStream(target, spec, session, gateway, endpoint, signal) {
+        const route = await this.throughGateway(target, spec, session, gateway, endpoint, signal);
+        try {
+            const stream = await (0, gateway_1.openThroughGateway)(() => target.openTcp(gateway.host, gateway.port), gateway, await route.account(), route.target, route.checkCertificate, { log: m => session.log.push(m), clientName: route.clientName, signal });
+            route.opened?.();
+            return stream;
+        }
+        catch (e) {
+            if (e instanceof gateway_1.GatewaySignInError) {
+                route.refused?.(e.message);
+            }
+            throw e;
+        }
+    }
+    /**
+     * A gateway's certificate, before the sign-in goes to it. The sign-in reaches the gateway as a proof of the
+     * password, one that can be cracked offline, so a gateway is not trusted silently the way a desktop behind a host
+     * is: it is checked as a desktop connected to directly is (see checkTrusted), by the gateway's address, whether the
+     * gateway is reached from here or from an SSH host.
+     */
+    checkGatewayCertificate(session, gateway, raw, valid, reason = '', details) {
+        const key = `gateway#${gateway.host}:${gateway.port}`;
+        this.checkTrusted(session, key, (0, rdcleanpath_1.normalizeFingerprint)(raw), valid, reason, gateway.host, { address: (0, desktopForm_1.formatAddress)(gateway.host, gateway.port), key }, details);
+    }
+    /**
+     * The certificate of a server whose name an authority can vouch for: a desktop connected to directly, an RD
+     * Gateway. One valid for that name by this computer's certificate authorities connects without asking, and is
+     * remembered as such. Any other is asked about the first time, with why it isn't valid and its fingerprint, before
+     * anything goes to the server, and is remembered once trusted (refusedCertificate). Once remembered, the same
+     * certificate connects, unless an authority's word is all that remembered it and no longer holds (it has expired,
+     * or the authority is gone from this computer's store): nobody confirmed it, so it is asked about as a first use. A
+     * different one: where an authority vouched for the one before, another it vouches for replaces it (a renewal,
+     * logged); one the user trusted stops the connection whatever replaces it, as does any replacement that isn't
+     * valid. Throws, with the problem on the session, to stop and ask. What a certificate says of itself (`details`)
+     * goes to the log whenever it isn't the one remembered, and with the problem to the question.
+     */
+    checkTrusted(session, key, fingerprint, valid, reason, name, gateway, details) {
+        const what = gateway ? 'gateway certificate' : 'certificate';
+        const known = this.trustedCertificate(key);
+        // Remembered before the two were told apart: a gateway's on an authority's word whatever came before, a
+        // desktop's held to the one remembered. Each keeps the rule it was checked by.
+        const byAuthority = known?.authority ?? key.startsWith('gateway#');
+        // Remembered on an authority's word, which no longer holds: the same certificate, but the user never confirmed
+        // it. One the user trusted (`authority` false) and one from before the two were told apart connect on their
+        // fingerprint, as they were remembered.
+        const lapsed = known?.sha256 === fingerprint && known.authority === true && !valid;
+        if (known && fingerprint === known.sha256 && !lapsed) {
+            if (valid && known.authority === undefined) {
+                // One remembered before, unasked, that an authority vouches for: from here on, a renewal by one goes
+                // through too, as it would for this certificate met for the first time now. One the user trusted stays
+                // the user's: a different one is asked about, whatever vouches for it.
+                this.trustCertificate(key, fingerprint, true);
+            }
+            session.log.push(`${what}: SHA-256 ${fingerprint}, as remembered${valid ? `, valid for ${name}` : ''}`);
+            return;
+        }
+        if (lapsed) {
+            session.log.push(`${what}: SHA-256 ${fingerprint}, as remembered, but no longer valid for ${name}: ${reason || 'unchecked'}`);
+        }
+        if (details) {
+            session.log.push(`${what}: ${(0, authorities_1.describeCertificate)(details, !(0, authorities_1.vouched)(valid, details))}`);
+        }
+        if (valid && (!known || byAuthority)) {
+            this.trustCertificate(key, fingerprint, true);
+            session.log.push(`${what}: SHA-256 ${fingerprint}, valid for ${name}${known ? `, in place of ${known.sha256} (renewed)` : ', remembered'}`);
+            return;
+        }
+        // `expected` empty marks a first use rather than a change (see refusedCertificate), also for a remembered
+        // certificate that no longer holds.
+        const replaced = lapsed ? null : known;
+        const replaces = !replaced || byAuthority ? {} : { replaces: replaced.authority === false ? 'yours' : 'first use' };
+        session.certificateProblem = {
+            expected: replaced?.sha256 ?? '', actual: fingerprint, pinned: false, valid, name, reason, ...replaces, ...gateway ? { gateway } : {}, ...details ? { details } : {},
+        };
+        const whose = gateway ? 'the gateway\'s certificate' : 'certificate';
+        throw new Error(replaced
+            ? `${whose} SHA-256 ${fingerprint} is not the one remembered (${replaced.sha256})`
+            : `${whose} SHA-256 ${fingerprint} can't be verified (${reason || 'unchecked'}), and ${lapsed ? 'was remembered on an authority\'s word, which no longer holds' : 'hasn\'t been seen before'}`);
+    }
+    /**
+     * The certificate a desktop was allowed to sign in without Network Level Authentication with, or null
+     * (`remoteDesktop.withoutNla`, by session key: see holdWithoutNla). An entry without one isn't a permission: such a
+     * desktop asks again. Only development builds wrote those; 0.5.0 never saved the permission (`withoutNla` was
+     * missing from its defaults, so Tabby didn't write it).
+     */
+    withoutNlaCertificate(key) {
+        const list = this.config.store.remoteDesktop?.withoutNla;
+        const value = (Array.isArray(list) ? list : []).find((e) => e?.desktop === key)?.sha256;
+        return typeof value === 'string' ? (0, rdcleanpath_1.normalizeFingerprint)(value) || null : null;
+    }
+    /** Whether a desktop was allowed to sign in without Network Level Authentication (see withoutNlaCertificate). */
+    allowedWithoutNla(key) {
+        return !!this.withoutNlaCertificate(key);
+    }
+    /**
+     * The proxy found a server that doesn't use Network Level Authentication: the password would go to it as it is,
+     * before the server has shown anything but a certificate. That is how xrdp signs in, so a desktop the user made an
+     * xrdp one goes on (see xrdpUnasked). A Windows machine or GNOME Remote Desktop always uses it unless it was turned
+     * off, and something posing as one (the address in a file someone sent), or as an xrdp desktop a host offers or
+     * says it has itself, doesn't: those stop here, until the desktop is allowed (refusedWithoutNla). One that was goes
+     * on to TLS, where the permission is held to the certificate it was given with (holdWithoutNla).
+     */
+    checkWithoutNla(session) {
+        if ((0, desktops_1.xrdpUnasked)(session.spec)) {
+            session.plainSignIn = true;
+            return;
+        }
+        if (session.sendAnyway || this.allowedWithoutNla(session.authKey)) {
+            session.log.push('sign-in: without Network Level Authentication, as allowed for this desktop');
+            session.plainSignIn = true;
+            return;
+        }
+        session.withoutNla = true;
+        throw new Error('the server doesn\'t use Network Level Authentication');
+    }
+    /**
+     * After the certificate check, for a server that doesn't use Network Level Authentication (checkWithoutNla let it on
+     * to TLS; the proxy's withoutNlaCertificate): the permission to send it the password is for the server with one
+     * certificate. Given just now, it is remembered with this one; one remembered holds only for the certificate it was
+     * given with. Anything else (a permission taken back meanwhile, by another connection of the desktop that trusted a
+     * new certificate) stops here, before the client hears back and so before the password goes, and asks again.
+     */
+    holdWithoutNla(session, fingerprint) {
+        if ((0, desktops_1.xrdpUnasked)(session.spec)) {
+            return;
+        }
+        if (session.sendAnyway) {
+            session.sendAnyway = false;
+            const store = this.config.store.remoteDesktop;
+            store.withoutNla = [...(Array.isArray(store.withoutNla) ? store.withoutNla : []).filter((e) => e?.desktop !== session.authKey), { desktop: session.authKey, sha256: fingerprint }];
+            this.config.save();
+            session.log.push(`sign-in: allowed without Network Level Authentication for certificate SHA-256 ${fingerprint}`);
+            return;
+        }
+        if (this.withoutNlaCertificate(session.authKey) === fingerprint) {
+            return;
+        }
+        session.withoutNla = true;
+        throw new Error('the server doesn\'t use Network Level Authentication, and wasn\'t allowed to sign in without it with this certificate');
+    }
+    /**
+     * After the proxy stopped at a server without Network Level Authentication; nothing but the connection request
+     * (without the user name: see withoutUserCookie) was sent to it, or, where it stopped after the certificate check
+     * (see holdWithoutNla), the TLS handshake. Says what going on would mean and asks; automatic reconnecting stops
+     * here. Resolves true to connect again: the server that answers then may have the password, and the permission is
+     * remembered with its certificate (see holdWithoutNla).
+     */
+    async refusedWithoutNla(pane, target, spec, session) {
+        this.cancelReconnect(pane);
+        const alive = () => this.sessions.get(pane) === session;
+        session.log.push('sign-in: the server doesn\'t use Network Level Authentication; asking before the password goes to it');
+        // A note that stays a while (notice() is gone in a second): the question waits unseen until the user goes
+        // there.
+        if (!this.inView(pane, session)) {
+            this.notifications.info(`${spec.name}${target.direct ? '' : ` (via ${target.label})`} would get your password as it is. Open that desktop to decide.`);
+        }
+        // An xrdp desktop asks only where that it is xrdp is a host's word (see xrdpUnasked): a VM the host found, the
+        // host's own desktop, a machine reached through it. Only a desktop the user configured has a kind to set: a VM
+        // saved from the host's list (kindTrusted false, see xrdpFromHost) is told how.
+        const why = spec.kind === 'xrdp'
+            ? `xrdp signs in this way by design. That ${spec.name} is xrdp is what ${target.via ?? target.label} reported, not a ` +
+                `setting of yours: send the password if you know it is${spec.kindTrusted === false ? ', or pick its kind in its edit form, which makes it one' : ''}.`
+            : 'A Windows machine asks for Network Level Authentication unless that was turned off on it. A server posing as one doesn\'t' +
+                (spec.kindTrusted && spec.id !== desktops_1.OWN_DESKTOP ? `, and neither does xrdp: if ${spec.name} is an xrdp server, set its kind to xrdp instead.` : '.');
+        const allowed = await new Promise(resolve => {
+            session.status(`${spec.name} doesn't use Network Level Authentication, so your password would be sent to it as it is: ` +
+                `encrypted on the way, but readable to whatever answered there, before it has proved anything. Your password hasn't been sent.\n\n${why}`, [
+                { label: 'Send the password anyway', run: () => resolve(true) },
+                // What Enter picks, as for the certificate questions: sending the password is the risk.
+                { label: 'Cancel', run: () => resolve(false), default: true },
+            ], true);
+            session.disposed.then(() => resolve(false));
+        });
+        if (!alive()) {
+            return false;
+        }
+        if (!allowed) {
+            session.state = 'ended';
+            this.changed$.next();
+            session.status('Not connected: the password was not sent.', [{ label: 'Try again', run: () => this.reopen(pane, spec) }], true);
+            return false;
+        }
+        // Not remembered yet: the permission goes with a certificate, which the next attempt's server shows.
+        session.sendAnyway = true;
+        return true;
+    }
+    /**
+     * The proxy's check of the server's certificate, before any credentials go out. The host's own desktop must show
+     * the certificate its setup reported. A desktop connected to directly (a remote desktop tab's: a profile, quick
+     * connect, an imported file, a restored tab) is checked against its name and this computer's certificate
+     * authorities, and asked about the first time when they don't vouch for it (see checkTrusted): nothing else stands
+     * between it and the network on the way. The others (behind a host, a Windows host's own) are trusted on first
+     * use: remembered silently the first time (the way there runs inside SSH, which vouches for the host, and a prompt
+     * on every new desktop would only teach clicking it away), and refused when it changes, until the new one is
+     * trusted (see refusedCertificate). Remembered by session key, like saved accounts.
+     */
+    checkCertificate(session, fingerprint, valid = false, reason = '', details) {
+        session.certificateProblem = null;
+        // The host's own GNOME desktop; its own xrdp makes its certificate itself, so that one is trusted on first use.
+        if (session.spec.id === desktops_1.OWN_DESKTOP && session.spec.kind === 'gnome') {
+            const expected = session.pinnedCertificate ?? '';
+            if (fingerprint !== expected) {
+                session.certificateProblem = { expected, actual: fingerprint, pinned: true };
+                throw new Error(`certificate SHA-256 ${fingerprint} is not the one set up (${expected || 'none'})`);
+            }
+            session.log.push(`certificate: SHA-256 ${fingerprint}, as set up`);
+            return;
+        }
+        if ((0, desktops_1.keyParts)(session.authKey).target === desktops_1.DIRECT_KEY) {
+            this.checkTrusted(session, session.authKey, fingerprint, valid, reason, serverNameOf(session.spec.host), undefined, details);
+            return;
+        }
+        const known = this.trustedCertificate(session.authKey)?.sha256;
+        if (details && fingerprint !== known) {
+            session.log.push(`certificate: ${(0, authorities_1.describeCertificate)(details, !(0, authorities_1.vouched)(valid, details))}`);
+        }
+        if (!known) {
+            this.trustCertificate(session.authKey, fingerprint);
+            session.log.push(`certificate: SHA-256 ${fingerprint}, remembered (first connection)`);
+            return;
+        }
+        if (fingerprint !== known) {
+            session.certificateProblem = { expected: known, actual: fingerprint, pinned: false, ...details ? { details } : {} };
+            throw new Error(`certificate SHA-256 ${fingerprint} is not the one remembered (${known})`);
+        }
+        session.log.push(`certificate: SHA-256 ${fingerprint}, as remembered`);
+    }
+    clientOf(pane) {
+        let id = this.clients.get(pane);
+        if (!id) {
+            id = Math.random().toString(36).slice(2, 12);
+            this.clients.set(pane, id);
+        }
+        return id;
+    }
+    /**
+     * The host's GNOME desktop has RDP clients already (another Tabby window or computer), and GNOME gives each its own
+     * screen. Opened by hand: asks whether to take it over (disconnecting them, as Windows does), or to add a screen.
+     * An automatic reconnect doesn't ask, nor take it back: this connection gave way to the other, most likely by being
+     * taken over from there, and taking it back by itself would have the two take turns. Resolves with the choice, or
+     * null when not connecting (the layer then says so and offers the choices again).
+     */
+    async openElsewhere(pane, target, spec, session, automatic) {
+        const again = (choice) => () => {
+            this.openChoices.set(pane, choice);
+            this.reopen(pane, spec);
+        };
+        const stopped = (message) => {
+            session.status(message, [
+                { label: automatic ? 'Take it back' : 'Take it over', run: again('take') },
+                { label: 'Open a second screen', run: again('second') },
+            ], true);
+            return null;
+        };
+        if (automatic) {
+            if (!session.visible) {
+                this.notifications.notice(`The desktop on ${target.label} was opened somewhere else`);
+            }
+            return stopped(`The desktop on ${target.label} was opened somewhere else (another Tabby window or computer), and this connection gave way to it.`);
+        }
+        const choice = await new Promise(resolve => {
+            session.status(`The desktop on ${target.label} is open somewhere else too (another Tabby window or computer). GNOME gives each connection a screen of its own, so this one would get a second, empty screen.`, [
+                { label: 'Take it over', run: () => resolve('take') },
+                { label: 'Open a second screen', run: () => resolve('second') },
+                { label: 'Cancel', run: () => resolve(null) },
+            ], true);
+            session.disposed.then(() => resolve(null));
+        });
+        return choice ?? stopped(`Not opened: the desktop on ${target.label} is open somewhere else (another Tabby window or computer).`);
+    }
+    /**
+     * After the proxy refused a certificate; nothing of the sign-in was sent to that server (only the connection request
+     * and the TLS handshake). The host's own desktop: an error, since the plugin made that certificate itself. Others: a
+     * first one (see checkTrusted) with why it can't be verified (see whyNotValid), its fingerprint and what it says of
+     * itself (marked as its own word unless an authority vouched for it, see vouched), a changed one with both
+     * fingerprints, to trust it or not; Cancel is what Enter picks. Either way, automatic reconnecting stops here.
+     * Resolves true to connect again (the certificate is then trusted).
+     */
+    async refusedCertificate(pane, target, spec, session, endpoint, problem) {
+        this.cancelReconnect(pane);
+        const alive = () => this.sessions.get(pane) === session;
+        const stop = (message) => {
+            session.state = 'ended';
+            this.changed$.next();
+            session.status(message, [{ label: 'Try again', run: () => this.reopen(pane, spec) }], true);
+        };
+        if (problem.pinned) {
+            const fingerprints = `Expected (SHA-256):\n${showFingerprint(problem.expected)}\n\nNow:\n${showFingerprint(problem.actual)}`;
+            stop(`The remote desktop on ${target.label} answered with a certificate other than the one set up for it. ` +
+                `The connection was stopped before signing in.\n\n${fingerprints}\n\n` +
+                `Something other than GNOME Remote Desktop may be listening on port ${endpoint.port}.`);
+            return false;
+        }
+        // The desktop's, or its gateway's. With nothing remembered (no expected fingerprint), a first use: a certificate
+        // no authority vouches for, where the sign-in would go, confirmed rather than trusted silently (see checkTrusted).
+        const whose = problem.gateway ? `${spec.name}'s gateway ${problem.gateway.address}` : spec.name;
+        const it = problem.gateway ? 'the gateway' : spec.name;
+        const via = target.direct ? '' : ` (via ${target.label})`;
+        // Named as the certificate was checked for them, as the .rdp import shows names: the desktop's as it resolves
+        // (an international name as its punycode, see serverNameOf), its gateway in its one form (see parseGateway).
+        const address = problem.gateway?.address ?? (0, desktopForm_1.formatAddress)(problem.name ?? spec.host, spec.port);
+        const throughGateway = !problem.gateway && spec.gateway ? (0, gateway_1.parseGateway)(spec.gateway) : null;
+        const firstUse = !problem.expected;
+        // What the certificate says of itself, under its fingerprint (shown as the import shows a file's): an issuer
+        // one wouldn't expect there (an authority that inspects the network's TLS) tells against it. Unless an
+        // authority vouched for it (`valid`), or its chain leads to one this computer trusts (another machine's
+        // certificate, which the names in it give away), all of it is the certificate's own word, which a certificate
+        // anyone made can match, an organisation's own issuer included: the line says so, where the user decides.
+        const about = problem.details ? `\n${(0, authorities_1.describeCertificate)(problem.details, !(0, authorities_1.vouched)(problem.valid, problem.details))}` : '';
+        const fingerprints = firstUse
+            ? `SHA-256:\n${showFingerprint(problem.actual)}${about}`
+            : `Remembered (SHA-256):\n${showFingerprint(problem.expected)}\n\nNow:\n${showFingerprint(problem.actual)}${about}`;
+        // Also for a desktop showing in a tab that isn't in front: the question doesn't take the keyboard there (see
+        // DesktopSession.status), and would wait unseen. A note that stays a while (notice() is gone in a second).
+        if (!this.inView(pane, session)) {
+            this.notifications.info(firstUse
+                ? `${whose}${via} has a certificate this computer can't verify. Open that desktop to decide.`
+                : `The certificate of ${whose}${via} has changed. Open that desktop to decide.`);
+        }
+        // Signing in without Network Level Authentication was allowed for the server with the old certificate, and goes
+        // with it, as when that is forgotten (see forgetCertificate); so does an answer given just now, before this
+        // certificate showed. A gateway's certificate has nothing to do with it.
+        const plain = !problem.gateway && (session.sendAnyway || this.allowedWithoutNla(session.authKey));
+        // Where an authority's word counts: why the certificate isn't valid, or, for one that wasn't remembered on an
+        // authority's word replaced by one an authority vouches for, why that is asked about all the same.
+        const why = problem.valid === false ? (0, authorities_1.whyNotValid)(problem.reason ?? '', problem.name ?? address, problem.details) : '';
+        const verdict = problem.valid === undefined ? ''
+            : problem.valid ? `The new one is valid for ${problem.name} by this computer's certificate authorities, but the one it replaces ` +
+                `${problem.replaces === 'yours' ? 'is one you trusted yourself' : 'was remembered the first time it was seen, without that check'}. `
+                : `The new one can't be verified: ${why}. `;
+        // What signing in gives the server: a proof of the password, with Network Level Authentication; without it (the
+        // proxy let this attempt's server on without, see checkWithoutNla), the password itself. A gateway gets a proof.
+        const gives = !problem.gateway && session.plainSignIn
+            ? `This server doesn't use Network Level Authentication: signing in sends it your password itself, readable to a server posing as ${it}.`
+            : `Signing in gives ${it} a proof of your password, which a server posing as ${it} could try to crack offline.`;
+        const trusted = await new Promise(resolve => {
+            // Nothing of the sign-in: the connection request and the TLS handshake have gone to the server by now.
+            session.status(firstUse
+                ? `${whose}${problem.gateway ? '' : ` (${address}${throughGateway ? `, through the gateway ${(0, gateway_1.formatGateway)(throughGateway)}` : ''})`} ` +
+                    `has a certificate this computer can't verify: ${why}. Nothing of your sign-in has been sent to it yet` +
+                    // The gateway on the way has had the sign-in already, as its own certificate allowed.
+                    `${throughGateway ? '; only the gateway has had your sign-in' : ''}. ${gives}\n\n${fingerprints}\n\n` +
+                    `Check this fingerprint with whoever runs ${it}, some other way than this connection, before you trust it. ` +
+                    'Once trusted, it is remembered, and a different certificate there stops the connection again.'
+                : `The certificate of ${whose} has changed since it was last used. Nothing of your sign-in has been sent to it.\n\n` +
+                    `${fingerprints}\n\n${verdict}Reinstalling the machine or renewing its certificate changes it. If neither happened, ` +
+                    `something else may be answering at ${address}.` +
+                    (plain ? '\n\nIt was allowed to sign in without Network Level Authentication, which goes with the old certificate: ' +
+                        'if the server still doesn\'t use it, you\'ll be asked again.'
+                        // An xrdp desktop of the user's, which signs in that way unasked (see xrdpUnasked).
+                        : !problem.gateway && session.plainSignIn ? `\n\n${gives}` : ''), [
+                { label: firstUse ? 'Trust the certificate' : 'Trust the new certificate', run: () => resolve(true) },
+                { label: 'Cancel', run: () => resolve(false), default: true },
+            ], true);
+            session.disposed.then(() => resolve(false));
+        });
+        if (!alive()) {
+            return false;
+        }
+        if (!trusted) {
+            stop(firstUse ? 'Not connected: the certificate was not trusted.' : 'Not connected: the new certificate was not trusted.');
+            return false;
+        }
+        // Trusting a certificate never allows signing in without NLA. One allowed for a desktop whose first certificate
+        // is trusted now was allowed before any certificate of it was seen (that stop comes first, before TLS), and stays.
+        if (!problem.gateway && !firstUse) {
+            const store = this.config.store.remoteDesktop;
+            store.withoutNla = (Array.isArray(store.withoutNla) ? store.withoutNla : []).filter((e) => e?.desktop !== session.authKey);
+            session.sendAnyway = false;
+            if (plain) {
+                session.log.push('sign-in: no longer allowed without Network Level Authentication: that was for the old certificate');
+            }
+        }
+        // Where an authority's word counts, remembered as one the user trusted, or (a replacement it vouches for) as its.
+        this.trustCertificate(problem.gateway?.key ?? session.authKey, problem.actual, problem.valid);
+        session.log.push(`${problem.gateway ? 'gateway ' : ''}certificate: SHA-256 ${problem.actual}, ${firstUse ? 'trusted (first connection)' : `trusted instead of ${problem.expected}`}`);
+        return true;
+    }
+    /** The certificate remembered for a desktop or a gateway (`remoteDesktop.trustedCertificates`), if any. */
+    trustedCertificate(key) {
+        const list = this.config.store.remoteDesktop?.trustedCertificates;
+        const entry = (Array.isArray(list) ? list : []).find((e) => e?.desktop === key);
+        const sha256 = typeof entry?.sha256 === 'string' ? (0, rdcleanpath_1.normalizeFingerprint)(entry.sha256) : '';
+        return sha256 ? { sha256, ...typeof entry.authority === 'boolean' ? { authority: entry.authority } : {} } : null;
+    }
+    /** Remembers a server's certificate; `authority` as RememberedCertificate has it (none: trusted on first use). */
+    trustCertificate(key, fingerprint, authority) {
+        const store = this.config.store.remoteDesktop;
+        const others = (Array.isArray(store.trustedCertificates) ? store.trustedCertificates : []).filter((e) => e?.desktop !== key);
+        store.trustedCertificates = [...others, { desktop: key, sha256: fingerprint, ...authority === undefined ? {} : { authority } }];
+        this.config.save();
+    }
+    /**
+     * Forgets the certificates remembered for a desktop behind any SSH host (keys ending in `#<id>`, not a direct
+     * one's `rdp#<id>`), or with `direct`, for that direct desktop; doesn't save.
+     */
+    forgetCertificatesFor(desktopId, direct = false) {
+        const store = this.config.store.remoteDesktop;
+        const list = Array.isArray(store.trustedCertificates) ? store.trustedCertificates : [];
+        // Anchored on the key's parts (see keyParts): a gateway pin or a desktop whose id is a suffix of this one's
+        // keeps its certificate.
+        const forget = (key) => {
+            const { target, desktopId: id } = (0, desktops_1.keyParts)(key);
+            return id === desktopId && (direct ? target === desktops_1.DIRECT_KEY : target !== desktops_1.DIRECT_KEY && target !== 'gateway');
+        };
+        // Keys as text only (String() of an object from the config can throw), as desktopEdited reads them.
+        store.trustedCertificates = list.filter((e) => !(typeof e?.desktop === 'string' && forget(e.desktop)));
+        store.withoutNla = (Array.isArray(store.withoutNla) ? store.withoutNla : []).filter((e) => !(typeof e?.desktop === 'string' && forget(e.desktop)));
+    }
+    /**
+     * For a desktop with `wake`: when its RDP server doesn't answer (probed from the SSH host), starts it and waits
+     * until it does. True when it had to be started, false when it was up, null when the wait was cancelled (the layer
+     * says so). Throws when it couldn't be started, didn't come up in time, or is down during an automatic reconnect.
+     */
+    async wakeIfDown(pane, target, spec, session, automatic) {
+        const alive = () => this.sessions.get(pane) === session;
+        session.status(`Connecting to ${spec.name} via ${target.label}…`);
+        if (await (0, wake_1.desktopUp)(target, spec.host, spec.port, spec.wake)) {
+            return false;
+        }
+        if (!alive()) {
+            return null;
+        }
+        if (automatic) {
+            throw new Error(`${spec.name} doesn't answer; it may have been shut down`);
+        }
+        session.status(`Starting ${spec.name}…`);
+        session.log.push(`wake: ${await (0, wake_1.wakeDesktop)(target, spec.wake)}`);
+        let cancelled = false;
+        const cancel = {
+            label: 'Cancel',
+            run: () => {
+                cancelled = true;
+                session.state = 'ended';
+                this.changed$.next();
+                this.cancelReconnect(pane);
+                session.status(`Stopped waiting for ${spec.name}.`, [{ label: 'Try again', run: () => this.reopen(pane, spec) }]);
+            },
+        };
+        const started = Date.now();
+        const progress = () => session.status(`Starting ${spec.name}…\nWaiting for it to answer: ${Math.round((Date.now() - started) / 1000)} s`, [cancel]);
+        progress();
+        const up = await this.zone.runOutsideAngular(() => (0, wake_1.waitForRdp)(target, spec.host, spec.port, WAKE_TIMEOUT_MS, () => cancelled || !alive(), progress, spec.wake));
+        if (up) {
+            session.log.push(`wake: answered after ${Math.round((Date.now() - started) / 1000)} s`);
+            // Started here, so it can go back off when it's no longer used, if the settings say so (a VM only: a machine
+            // woken over the network would need rights on it).
+            const idle = this.settings().shutDownIdle;
+            if (idle > 0 && 'vm' in spec.wake) {
+                (0, wake_1.shutDownWhenIdle)(target, spec.wake.vm, spec.host, spec.port, idle * 60)
+                    .then(done => session.log.push(`wake: ${done}`), e => session.log.push(`wake: no automatic shutdown: ${e?.message ?? e}`));
+            }
+            return true;
+        }
+        if (cancelled || !alive()) {
+            return null;
+        }
+        throw new Error(`${spec.name} didn't answer within ${WAKE_TIMEOUT_MS / 60000} minutes of starting it`);
+    }
+    /** One RDP connection attempt, until it ends. */
+    async run(pane, target, spec, session, rdp, endpoint) {
+        const attempt = new AbortController();
+        let connectedAt;
+        let unwatch;
+        const trapped = new Promise(resolve => {
+            unwatch = rdp.runtime?.onTrap((error) => {
+                session.log.push(`wasm: this desktop's instance trapped: ${error.message}`);
+                // Drop the socket even if Rust's run() promise can no longer settle after a trap.
+                session.proxy?.close();
+                session.proxy = null;
+                resolve({ connected: session.state === 'connected', error: `WebAssembly instance failed: ${error.message}` });
+            });
+        });
+        try {
+            return await Promise.race([
+                this.runConnection(pane, target, spec, session, rdp, endpoint, attempt.signal, at => { connectedAt = at; }),
+                trapped,
+                session.disposed.then(() => ({ connected: false })),
+            ]);
+        }
+        finally {
+            attempt.abort();
+            unwatch?.();
+            // Rust's run() can stay pending after an asynchronous trap. Account for the completed attempt here,
+            // exactly once, and never update retry state belonging to a replacement session in this pane.
+            if (connectedAt !== undefined && this.sessions.get(pane) === session) {
+                this.reconnectedUntilNow(pane, connectedAt);
+            }
+            session.endConnection?.();
+            rdp.runtime?.dispose?.();
+        }
+    }
+    async runFreeRDPConnection(pane, target, spec, session, endpoint, signal, onConnected) {
+        const alive = () => !signal.aborted && this.sessions.get(pane) === session;
+        session.certificateProblem = null;
+        session.gatewayRefused = null;
+        session.withoutNla = false;
+        session.plainSignIn = false;
+        const settings = this.settingsFor(session);
+        const size = session.initialSize ?? remoteSizeFor(session.overlay.getBoundingClientRect(), settings);
+        const native = new freerdp_1.FreeRDPProcess('wasm');
+        const ui = new freerdpView_1.FreeRDPView(native, session.host);
+        ui.setReadOnly(session.viewOnly);
+        session.ui = ui;
+        ui.setScale(this.screenScale());
+        const stop = () => ui.shutdown();
+        signal.addEventListener('abort', stop, { once: true });
+        session.onConnectionEnd(stop);
+        session.log.push(`client: ${rdpClient_1.RDP_CLIENT_LABELS[session.client ?? 'freerdp']}`);
+        const relaxOrderChecks = spec.relaxOrderChecks ?? this.settingsFor(session).relaxOrderChecks;
+        const glyphCache = spec.glyphCache ?? settings.glyphCache;
+        session.log.push(`FreeRDP glyph caching: ${glyphCache ? 'enabled (experimental)' : 'disabled'}`);
+        const bitmapCache = spec.bitmapCache ?? settings.bitmapCache;
+        session.log.push(`FreeRDP bitmap caching: ${bitmapCache ? 'enabled (experimental)' : 'disabled'}`);
+        session.log.push(`FreeRDP drawing order checks: ${relaxOrderChecks ? 'relaxed' : 'strict'}`);
+        session.log.push('FreeRDP: pictures on the clipboard, audio, microphone and shared folders are unavailable');
+        // Text through the clipboard channel, the ways the settings let it go as they are now, for this connection.
+        session.clipboard = settings.clipboard;
+        session.log.push((0, freerdpClipboard_1.freeRDPClipboardLog)(session.clipboard));
+        const clipboard = new freerdpClipboard_1.FreeRDPClipboard({
+            read: () => this.platform.readClipboard(),
+            write: text => this.platform.setClipboard({ text }),
+            send: text => {
+                // Refused: what the helper held before is withdrawn too, so that a paste there doesn't get older text.
+                if (!native.sendClipboardText(text)) {
+                    native.sendClipboardText('');
+                    session.log.push('clipboard: text larger than 1 MiB, or with a NUL character in it, is not sent');
+                }
+            },
+            narrow: ways => native.narrowClipboard(ways),
+        }, () => this.clipboardWaysOf(session), { focused: () => ui.isFocused(), viewOnly: () => ui.isViewOnly() });
+        const fileModule = await importESM(vendor('iron-remote-desktop-rdp.js'));
+        if (!alive()) {
+            clipboard.stop();
+            native.shutdown();
+            return { connected: false };
+        }
+        session.files?.dispose();
+        const Provider = (0, freerdpFiles_1.freeRDPFileProvider)(fileModule.RdpFileTransferProvider, (type, data) => native.send(type, data), () => session.viewOnly ? { toRemote: false, fromRemote: false } : this.clipboardWaysOf(session), () => clipboard.localFiles());
+        session.files = new fileTransfer_1.FileTransfer({ RdpFileTransferProvider: Provider }, session.overlay, message => session.log.push(message), () => session.viewOnly ? { toRemote: false, fromRemote: false } : this.clipboardWaysOf(session));
+        clipboard.filesPending = () => session.files?.provider.isUploadInProgress() ?? false;
+        ui.clipboardSender = () => clipboard.sendNow();
+        const { username, domain } = (0, accounts_1.signInParts)(endpoint.credentials.username, endpoint.domain ?? spec.domain ?? '');
+        const gateway = spec.gateway ? (0, gateway_1.parseGateway)(spec.gateway) : null;
+        session.status(`Connecting to ${spec.name} with FreeRDP…`);
+        let connected = false;
+        try {
+            const info = await native.connect({
+                host: serverNameOf(spec.id === desktops_1.OWN_DESKTOP ? target.hostname ?? target.label : endpoint.host),
+                username, password: endpoint.credentials.password, domain, ...size,
+                // GNOME requires the pipeline. Windows uses FreeRDP's native bitmap decoder in this first build;
+                // TRD_FREERDP_PIPELINE=1 in Tabby's environment turns the pipeline on there too, for a diagnosis that
+                // compares the two clients on the same path (test/suites/pdu-trace.ts).
+                pipeline: spec.kind === 'gnome' || process.env.TRD_FREERDP_PIPELINE === '1',
+                autologon: spec.kind === 'xrdp',
+                relaxOrderChecks,
+                glyphCache,
+                bitmapCache,
+                clipboard: (0, clipboard_1.clipboardWays)(session.clipboard),
+                remoteText: text => clipboard.remote(text),
+                clipboardFiles: (type, data) => {
+                    if (type === 'l') {
+                        clipboard.remoteChanged();
+                    }
+                    session.files?.provider.receive(type, data);
+                },
+                open: async (abort) => {
+                    const stream = gateway ? await this.throughGatewayStream(target, spec, session, gateway, endpoint, abort) : await target.openTcp(endpoint.host, endpoint.port);
+                    if (abort.aborted) {
+                        stream.destroy();
+                        throw new Error('Connection cancelled');
+                    }
+                    return stream;
+                },
+                certificate: (fingerprint, valid, reason, details) => {
+                    this.checkCertificate(session, fingerprint, valid, reason, details);
+                    if (session.plainSignIn) {
+                        this.holdWithoutNla(session, fingerprint);
+                    }
+                },
+                withoutNla: () => this.checkWithoutNla(session),
+                frame: frame => ui.paint(frame),
+            });
+            if (!alive()) {
+                return { connected: false };
+            }
+            connected = true;
+            onConnected(Date.now());
+            clipboard.start();
+            session.remoteSize = { ...info, scale: 100 };
+            session.graphics = 'FreeRDP WebAssembly bitmaps';
+            ui.setVisibility(session.visible);
+            this.applyKeyboardMode(session);
+            if (size.scale !== 100 || spec.kind === 'windows') {
+                this.applySize(session, size);
+            }
+            this.desktopConnected(pane, session, endpoint, info);
+            const end = await native.run();
+            return alive() ? { connected: true, reason: end.reason() } : { connected: false };
+        }
+        catch (error) {
+            if (session.certificateProblem) {
+                return { connected: false, certificate: session.certificateProblem };
+            }
+            if (session.withoutNla) {
+                return { connected: false, withoutNla: true };
+            }
+            if (session.gatewayRefused) {
+                return { connected: false, signInFailed: session.gatewayRefused, gatewayRefused: true };
+            }
+            if (error?.kind?.() === 2) {
+                return { connected: false, signInFailed: 'The sign-in was refused.' };
+            }
+            return { connected, error: error?.message ?? String(error) };
+        }
+        finally {
+            signal.removeEventListener('abort', stop);
+            clipboard.stop();
+            native.shutdown();
+        }
+    }
+    /** Shared post-connect UI, watchers and credential guards for both clients. */
+    desktopConnected(pane, session, endpoint, size) {
+        this.watchSize(pane, session);
+        session.state = 'connected';
+        session.log.push(`connected: ${size.width}x${size.height}`);
+        session.trace?.local('plugin', 'Connected', { width: size.width, height: size.height });
+        this.watchTrace(session);
+        session.status('');
+        this.tip(pane, session);
+        this.labelOnFocus(pane, session);
+        this.syncIndicator(session);
+        this.changed$.next();
+        this.rememberEndpoint(session, endpoint);
+        this.focusIfInFront(pane, session);
+    }
+    /** Remember credentials only after a successful sign-in, under the same revision guards for either client. */
+    rememberEndpoint(session, endpoint) {
+        const credentials = endpoint.credentials;
+        // Under a saved account only while that account is still there with the same sign-in name: the prompt may
+        // have been open while it was removed or changed in Settings.
+        if (endpoint.remember && endpoint.saveKey) {
+            const key = endpoint.saveKey;
+            (0, signin_1.saveCredentialsIf)(key, credentials, () => this.accountCurrent(key, endpoint.saveFor, endpoint.accountRevision), endpoint.saveLabel).then(saved => session.log.push(saved ? `sign-in: saved as the account's password in ${(0, signin_1.storeName)()}` : 'sign-in: not saved: the account changed meanwhile'), e => session.log.push(`sign-in: ${(0, signin_1.storeName)()}: ${e?.message ?? e}`));
+        }
+        else if (endpoint.remember && endpoint.mark !== undefined && (0, signin_1.forgottenSince)(endpoint.saveUser !== undefined ? session.credentialKeyFor(endpoint.saveUser) : session.credentialKey, endpoint.mark)) {
+            // Edited (its user name, gateway or address) or removed while the server delayed the sign-in: what was
+            // forgotten then stays forgotten, and the desktop asks the next time.
+            session.log.push('sign-in: not saved: the desktop was changed or removed meanwhile');
+        }
+        else if (endpoint.remember) {
+            const key = endpoint.saveKey ?? (endpoint.saveUser !== undefined ? session.credentialKeyFor(endpoint.saveUser) : session.credentialKey);
+            const writing = (0, signin_1.forgetMark)();
+            (0, signin_1.saveCredentials)(key, credentials, endpoint.saveLabel).then(() => {
+                // A forget that came while it was being written (an edit, a removal) found nothing to forget
+                // yet: it wins, and the password goes again now that it is there.
+                if (!endpoint.saveKey && (0, signin_1.forgottenSince)(key, writing)) {
+                    session.log.push('sign-in: saved, then forgotten again: the desktop was changed or removed meanwhile');
+                    return (0, signin_1.forgetCredentials)(key);
+                }
+                session.log.push(`sign-in: saved ${endpoint.saveKey ? 'as the account\'s password ' : ''}in ${(0, signin_1.storeName)()}`);
+            }, e => session.log.push(`sign-in: ${(0, signin_1.storeName)()}: ${e?.message ?? e}`));
+        }
+    }
+    async runConnection(pane, target, spec, session, rdp, endpoint, signal, onConnected) {
+        if (rdp.client === 'freerdp') {
+            return this.runFreeRDPConnection(pane, target, spec, session, endpoint, signal, onConnected);
+        }
+        session.log.push('client: IronRDP');
+        const credentials = endpoint.credentials;
+        const alive = () => !signal.aborted && this.sessions.get(pane) === session;
+        session.certificateProblem = null;
+        session.gatewayRefused = null;
+        session.withoutNla = false;
+        session.plainSignIn = false;
+        const el = document.createElement('iron-remote-desktop');
+        try {
+            el.setAttribute('scale', this.screenScale() === 3 ? 'real' : 'fit');
+            el.setAttribute('flexcenter', 'true');
+            el.module = rdp.Backend;
+            const ready = new Promise(resolve => el.addEventListener('ready', (e) => resolve(e.detail.irgUserInteraction), { once: true }));
+            session.host.replaceChildren(el);
+            // The element only gets ready in the page: one whose desktop was closed meanwhile (the layer gone) never does.
+            // Closed as it got ready, it isn't given the clipboard, files and the rest that closing it has ended already.
+            session.ui = await Promise.race([ready, session.disposed.then(() => null), new Promise(resolve => {
+                    signal.addEventListener('abort', () => resolve(null), { once: true });
+                })]);
+            if (!session.ui || !alive()) {
+                return { connected: false };
+            }
+            // Files through the clipboard: registered before connecting, which sets up its channel messages. The
+            // clipboard goes only the ways the settings let it, as they are now, for this connection (see clipboard.ts).
+            session.files?.dispose();
+            // What it reads for the remote waits for room in the connection (see ServerFlow).
+            session.files = new fileTransfer_1.FileTransfer(rdp, session.overlay, m => session.log.push(m), () => this.clipboardWaysOf(session), session.proxy ?? undefined, () => session.viewOnly);
+            const ui = session.ui;
+            const clipboard = (0, clipboard_1.setUpClipboard)(ui, session.files.provider, this.settingsFor(session).clipboard, () => this.clipboardWaysOf(session).toRemote, {
+                receiving: () => alive() && session.ui === ui && !session.viewOnly && this.clipboardWaysOf(session).fromRemote,
+                clear: () => { if (alive() && session.ui === ui) {
+                    session.clearClipboardToast();
+                } },
+                toast: (text, actions, hideAfter) => session.showClipboardToast(text, actions, hideAfter),
+            });
+            session.pendingClipboardCopy = clipboard.pendingCopy;
+            session.clipboard = clipboard.mode;
+            session.stopSending = clipboard.stopSending;
+            // A desktop in view only connects with its clipboard paused.
+            session.pauseClipboard();
+            session.log.push(`clipboard: ${clipboard.mode === 'both' ? 'both ways'
+                : clipboard.mode === 'fromRemote' ? 'only from the remote desktop (this computer\'s is neither read nor sent)' : 'off (no clipboard channel)'}`);
+            // The component outlines itself while it has the keyboard; the desktop should look like the
+            // terminal it replaces, edge to edge. Its styles live in a shadow root, so adopt a sheet there.
+            // Not a <style> element: the component only forwards keys while its own container is the shadow
+            // root's first child, and an element added before it renders would take that place.
+            if (el.shadowRoot) {
+                const sheet = new CSSStyleSheet();
+                sheet.replaceSync('.capturing-inputs, canvas:focus, canvas:focus-visible { outline: none !important; }');
+                el.shadowRoot.adoptedStyleSheets = [...el.shadowRoot.adoptedStyleSheets, sheet];
+            }
+            // Size the remote display to the pane (see the sharpness setting).
+            const settings = this.settingsFor(session);
+            const size = session.initialSize ?? remoteSizeFor(session.overlay.getBoundingClientRect(), settings);
+            const { width, height } = size;
+            // DOMAIN\user is split; user@domain, a PAM proxy's bracketed name and a name after a leading \ go as typed.
+            const { username, domain } = (0, accounts_1.signInParts)(credentials.username, endpoint.domain ?? spec.domain ?? '');
+            session.status(spec.id === desktops_1.OWN_DESKTOP ? `Connecting to ${target.label}…`
+                : target.direct ? `Connecting to ${spec.name}…` : `Connecting to ${spec.name} via ${target.label}…`);
+            // The name the server is signed in to as: the SSH host's for its own desktop, and for its VMs' consoles.
+            session.traceDestination = `${spec.id === desktops_1.OWN_DESKTOP || spec.hyperv ? target.hostname ?? target.label : endpoint.host}:${endpoint.port}`;
+            const config = session.ui.configBuilder()
+                .withUsername(username)
+                .withPassword(credentials.password)
+                .withDestination(session.traceDestination)
+                .withProxyAddress(session.proxy.url)
+                .withServerDomain(domain)
+                .withAuthToken(session.proxy.token)
+                .withDesktopSize({ width, height })
+                // Display control lets the remote monitor follow the pane (live resize, remote scaling).
+                .withExtension(rdp.displayControl(true));
+            // H.264 in the graphics pipeline, decoded by the browser (hardware-accelerated where it can be). A decoder
+            // failure ends the connection, which then reconnects without H.264 (see below). Not for xrdp: it encodes
+            // H.264 only in some builds, and without it bitmaps do better there than the pipeline.
+            // A Hyper-V VM's console: the VM's id goes ahead of everything, and the sign-in (the host's) before the RDP
+            // handshake. Its basic console is a picture, keyboard and mouse: no channels for sound, files or resizing.
+            const basic = endpoint.hyperv === 'basic';
+            if (spec.hyperv) {
+                if (typeof rdp.vmConnect !== 'function') {
+                    throw new Error('this build of IronRDP has no Hyper-V console support');
+                }
+                config.withExtension(rdp.vmConnect(spec.hyperv, endpoint.hyperv ?? 'basic'));
+            }
+            session.h264?.close();
+            session.h264 = null;
+            const h264 = spec.kind !== 'xrdp' && !basic && typeof rdp.graphicsPipeline === 'function' && await this.useH264(rdp, session, settings);
+            // Asking the browser about H.264 can take a moment, the first time: a desktop closed meanwhile gets no decoder,
+            // sound, microphone or drives, which nothing would close.
+            if (!alive()) {
+                return { connected: false };
+            }
+            if (h264) {
+                // The vendor owns surface retirement and all resource accounting; its public option bounds the
+                // browser decoders without wrapping away lifecycle notifications (see h264.ts).
+                session.h264 = (0, h264_1.createH264Decoder)(rdp.WebCodecsH264Decoder, { onFailure: (reason) => session.log.push(`h264: failed: ${reason}`) });
+                // Traced: each access unit handed to the browser's decoder and what came back (see pduTrace.ts).
+                config.withExtension(rdp.h264Decoder(session.trace ? session.trace.wrapH264Decoder(session.h264) : session.h264));
+            }
+            // GNOME Remote Desktop requires the graphics pipeline. Windows (and xrdp) do better with bitmaps than with
+            // the pipeline without H.264; with H.264, Windows streams what changes a lot (video) as video. A build
+            // without the switch decides by itself.
+            if (typeof rdp.graphicsPipeline === 'function') {
+                const pipeline = spec.kind === 'gnome' || !!session.h264;
+                config.withExtension(rdp.graphicsPipeline(pipeline));
+                session.graphics = pipeline ? `graphics pipeline${session.h264 ? ' with H.264' : ''}` : 'bitmaps';
+            }
+            else {
+                session.graphics = 'automatic graphics';
+            }
+            session.log.push(`graphics: ${session.graphics}`);
+            if (settings.sound && !basic) {
+                session.audio?.close();
+                session.audio = new audio_1.AudioPlayer();
+                config.withExtension(rdp.audioPlayback(session.audio.callback));
+            }
+            session.mic?.close();
+            session.mic = null;
+            // The setting as it is now: `settings` was read before the wait for H.264 above, and turned off meanwhile it
+            // found no microphone here to stop (see applyMicrophone).
+            if (this.settings().microphone && !basic && typeof rdp.audioInput === 'function') {
+                const ui = session.ui;
+                const mic = new microphone_1.Microphone(pcm => ui.invokeExtension(rdp.audioInputData(pcm)), () => this.microphoneChanged(pane, session, mic), m => session.log.push(m), m => this.zone.run(() => this.notifications.error(m)));
+                // Stopped for this desktop, also on this connection, which its server may have brought about by ending
+                // the last one. The remote can still open the microphone, and gets nothing until it is turned back on.
+                if (this.microphoneStopped.has(session.key)) {
+                    mic.turnOff();
+                }
+                session.mic = mic;
+                config.withExtension(rdp.audioInput(mic.callback));
+            }
+            // Shared folders as drives (\\tsclient\<name>). GNOME Remote Desktop doesn't serve drives; Windows and xrdp
+            // do. Also skipped with no folder shared: the server then sees no drive device at all.
+            session.drives?.dispose();
+            session.drives = null;
+            const folders = this.sharedFolders();
+            if (folders.length && spec.kind !== 'gnome' && !basic && typeof rdp.driveRedirection === 'function') {
+                session.drives = new drives_1.SharedDrives(folders, m => session.log.push(m), session.proxy ?? undefined);
+                config.withExtension(rdp.driveRedirection(session.drives));
+                session.log.push(`drives: ${folders.map(f => `${f.name}${f.readOnly ? ' (read-only)' : ''}`).join(', ')}`);
+            }
+            const built = config.build();
+            let info;
+            try {
+                info = await session.ui.connect(built);
+            }
+            catch (e) {
+                // The proxy refused the server's certificate, before CredSSP (see checkCertificate).
+                if (session.certificateProblem) {
+                    return { connected: false, certificate: session.certificateProblem };
+                }
+                // The proxy stopped at a server that would get the password as it is (see checkWithoutNla).
+                if (session.withoutNla) {
+                    return { connected: false, withoutNla: true };
+                }
+                // Its gateway refused the sign-in, before anything went to the desktop.
+                if (session.gatewayRefused) {
+                    session.log.push(`gateway: ${session.gatewayRefused}`);
+                    return { connected: false, signInFailed: session.gatewayRefused, gatewayRefused: true };
+                }
+                // IronErrorKind: 1 WrongPassword, 2 LogonFailure.
+                const kind = typeof e?.kind === 'function' ? e.kind() : undefined;
+                // Not the proxy's token, which is in the address IronRDP names when it can't connect there.
+                const detail = (0, rdcleanpath_1.withoutToken)(typeof e?.backtrace === 'function' ? e.backtrace() : (e?.message ?? String(e)), session.proxy);
+                if (kind === 1 || kind === 2) {
+                    session.log.push(`sign-in failed: ${detail.split('\n')[0]}`);
+                    return { connected: false, signInFailed: kind === 1 ? 'Wrong user name or password.' : 'The sign-in was refused.' };
+                }
+                throw new Error(session.proxy?.failure ?? detail);
+            }
+            if (!alive()) {
+                return { connected: false };
+            }
+            const connectedAt = Date.now();
+            onConnected(connectedAt);
+            session.ui.setVisibility(true);
+            this.applyKeyboardMode(session);
+            session.remoteSize = { width, height, scale: 100 };
+            if (!basic && (size.scale !== 100 || spec.kind === 'windows')) {
+                // Retina: the connection starts unscaled; ask for the matching remote scale right away. Windows also
+                // keeps a signed-in session's scale from the last connection: set it either way.
+                this.applySize(session, size);
+            }
+            this.desktopConnected(pane, session, endpoint, { width, height });
+            let end;
+            try {
+                end = await info.run();
+            }
+            catch (e) {
+                if (!alive()) {
+                    return { connected: false };
+                }
+                if (session.h264?.failed) {
+                    // Reconnects (automatically, like any dropped connection) without H.264, unless the browser only
+                    // took an idle decoder back (a hidden window): then with it, as a new stream starts with a key frame.
+                    // Taken back again soon after, it goes like any other failure: the connection would otherwise start
+                    // over and over for as long as the window stays hidden, or the browser keeps taking decoders back.
+                    if (session.h264.reclaimed && !this.decoderReclaimedAgain(session.key)) {
+                        return { connected: true, error: 'the video decoder was reclaimed' };
+                    }
+                    this.h264Failed.add(session.key);
+                    return { connected: true, error: `H.264 decoding failed (${session.h264.failed}); continuing without it` };
+                }
+                const error = (0, rdcleanpath_1.withoutToken)(typeof e?.backtrace === 'function' ? e.backtrace().split('\n')[0] : (e?.message ?? String(e)), session.proxy);
+                // A Hyper-V host signs anyone in that it knows, and ends the connection at once when that account may not
+                // open the VM's console: a refused sign-in in effect, so the form comes back, saying so.
+                if (spec.hyperv && Date.now() - connectedAt < 5000 && /disconnect provider ultimatum/i.test(error)) {
+                    session.log.push(`hyper-v: disconnected at once (${error}): the account may not open this VM's console`);
+                    return { connected: false, signInFailed: `${target.label} ended the connection at once: this account may not open ${spec.name}'s console. Use an administrator of the host, a member of its Hyper-V Administrators, or an account given access with Grant-VMConnectAccess.` };
+                }
+                return { connected: true, error };
+            }
+            return alive() ? { connected: true, reason: end?.reason?.() } : { connected: false };
+        }
+        catch (e) {
+            return { connected: false, error: e?.message ?? String(e) };
+        }
+    }
+};
+exports.RemoteDesktopService = RemoteDesktopService;
+RemoteDesktopService.RECONNECT_DELAYS = [1, 2, 4, 8, 15, 30];
+/** How long a connection has to stay up to count as back: a drop after that starts the delays over. */
+RemoteDesktopService.STABLE_MS = 30000;
+/** A video decoder the browser takes back twice within this turns H.264 off for the desktop (see run()). */
+RemoteDesktopService.RECLAIMED_AGAIN_MS = 10 * 60000;
+exports.RemoteDesktopService = RemoteDesktopService = RemoteDesktopService_1 = __decorate([
+    (0, core_1.Injectable)({ providedIn: 'root' }),
+    __metadata("design:paramtypes", [tabby_core_1.AppService, targets_1.RemoteTargets, tabby_core_1.NotificationsService, tabby_core_1.ConfigService, core_1.NgZone, tabby_core_1.ProfilesService, help_1.RemoteDesktopHelp, tabby_core_1.SelectorService, tabby_core_1.PlatformService])
+], RemoteDesktopService);
+/** A desktop's `who` (see DesktopSession) as compared: in any case for Windows, whose user names and domains are. */
+function whoOf(spec, who) {
+    return spec.kind === 'windows' ? who.toLowerCase() : who;
+}
+let styleInstalled = false;
+function installStyle() {
+    if (styleInstalled) {
+        return;
+    }
+    styleInstalled = true;
+    const style = document.createElement('style');
+    style.textContent = STYLE + signin_1.STYLE + fileTransfer_1.STYLE + connectionStatus_1.STYLE + osd_1.OSD_STYLE + accountForm_1.STYLE;
+    document.head.appendChild(style);
+}

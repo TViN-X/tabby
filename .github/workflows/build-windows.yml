@@ -20,17 +20,18 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v4.4.0
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install dependencies
         run: |
-          yarn install --network-timeout 600000
+          npm i -g yarn
+          yarn --network-timeout 1000000
 
       - name: Build modules
         run: |
-          node scripts/build-modules.mjs
+          yarn run build
 
       - name: Prepackage builtin plugins
         run: |
