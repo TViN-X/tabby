@@ -8,51 +8,106 @@ on:
 
 jobs:
   build-windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
     env:
-      CSC_IDENTITY_AUTO_DISCOVERY: false
       ARCH: x64
+      RUST_TARGET_TRIPLE: x86_64-pc-windows-msvc
+      CSC_IDENTITY_AUTO_DISCOVERY: false
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js
+      - name: Installing Node
         uses: actions/setup-node@v4.4.0
         with:
           node-version: 22
 
-      - name: Install dependencies
+      - run: rustup target add x86_64-pc-windows-msvc
+
+      - name: Update node-gyp
+        shell: powershell
         run: |
-          npm i -g yarn
+          npm install --global node-gyp@10.2.0
+          npm prefix -g | % { npm config set node_gyp "$_\node_modules\node_modules\node-gyp\bin\node-gyp.js" }
+          npm prefix -g | % { npm config set node_gyp "$_\node_modules\node-gyp\bin\node-gyp.js" }
+
+      - name: Download Visual C++ Redistributable
+        shell: bash
+        run: |
+          curl -sSL -o build/vc_redist.exe "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+          ls -la build/vc_redist.exe
+
+      - name: Build UAC helper
+        shell: powershell
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
+          if (-not $msbuild) { throw "MSBuild not found" }
+
+          & $msbuild tabby-uac\UAC.sln `
+            /p:Configuration=Release `
+            /p:Platform=x64 `
+            /p:PlatformToolset=v143 `
+            /p:WindowsTargetPlatformVersion=10.0 `
+            /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "UAC build failed" }
+
+          $built = Get-ChildItem tabby-uac -Recurse -Filter UAC.exe |
+            Where-Object { $_.FullName -match '\\Release\\' } |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $built) { throw "UAC.exe not found after build" }
+          Copy-Item $built.FullName extras\UAC.exe -Force
+
+      - name: Build
+        shell: powershell
+        run: |
+          npm i -g yarn node-gyp
           yarn --network-timeout 1000000
-
-      - name: Build modules
-        run: |
           yarn run build
-
-      - name: Prepackage builtin plugins
-        run: |
           node scripts/prepackage-plugins.mjs
 
-      - name: Build Windows installer and portable zip
+      - name: Build packages without signing
+        run: node scripts/build-windows.mjs
+
+      - name: Add VC Runtime to portable zip
+        shell: powershell
         run: |
-          node scripts/build-windows.mjs
+          mkdir "vc-runtime" -Force | Out-Null
+          $crtDir = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($crtDir) {
+            @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") | ForEach-Object {
+              $src = Join-Path $crtDir.FullName $_
+              if (Test-Path $src) {
+                Copy-Item $src "vc-runtime/"
+              }
+            }
+          }
+          $portableZip = Get-ChildItem dist/*-portable-*.zip | Select-Object -First 1
+          if ($portableZip) {
+            Add-Type -AssemblyName System.IO.Compression
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $zip = [System.IO.Compression.ZipFile]::Open($portableZip.FullName, [System.IO.Compression.ZipArchiveMode]::Update)
+            Get-ChildItem "vc-runtime" -Filter "*.dll" | ForEach-Object {
+              [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $_.Name) | Out-Null
+            }
+            $zip.Dispose()
+          }
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
           name: tabby-windows-x64
           path: |
-            dist/*.exe
-            dist/*.zip
+            dist/*-setup-*.exe
+            dist/*-portable-*.zip
 
       - name: Create GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/*.exe
-            dist/*.zip
+            dist/*-setup-*.exe
+            dist/*-portable-*.zip
