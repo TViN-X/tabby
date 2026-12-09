@@ -43,7 +43,7 @@ recoverTabs: true
 enableAnalytics: true
 enableWelcomeTab: true
 electronFlags: []
-enableAutomaticUpdates: true
+enableAutomaticUpdates: false
 hideTray: false
 version: 1
 vault: null
@@ -59,6 +59,6 @@ hacks:
   disableTouchBar: false
   enableFluentBackground: false
   globalHotkey: null
-language: null
+language: ru-RU
 defaultQuickConnectProvider: "ssh"
 showProfileTree: false

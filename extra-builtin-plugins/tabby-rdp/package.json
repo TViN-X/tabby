@@ -1,0 +1,50 @@
+{
+  "name": "tabby-rdp",
+  "version": "0.7.0",
+  "description": "Windows and Linux remote desktops in Tabby, through SSH, direct RDP or RD Gateway. IronRDP and FreeRDP clients.",
+  "keywords": [
+    "tabby-builtin-plugin"
+  ],
+  "homepage": "https://github.com/meanaverage/tabby-rdp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meanaverage/tabby-rdp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/meanaverage/tabby-rdp/issues"
+  },
+  "author": "meanaverage",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "wasm",
+    "vendor",
+    "bin",
+    "remote",
+    "native/README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "TROUBLESHOOTING.md",
+    "docs/desk.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "tsx test/run.ts"
+  },
+  "dependencies": {
+    "semver": "7.8.6",
+    "ws": "8.23.0"
+  },
+  "tabbyRdp": {
+    "minimumTabbyVersion": "1.0.236",
+    "rollbackFloor": "0.5.3",
+    "packageFormat": 6
+  },
+  "tabbyPlugin": {
+    "isBuiltin": true
+  }
+}

@@ -218,3 +218,17 @@ ngb-typeahead-window {
         forced-color-adjust: none;
     }
 }
+
+@font-face {
+    font-family: 'MesloLGL Nerd Font Mono';
+    font-style: normal;
+    font-weight: 400;
+    src: url('../assets/fonts/MesloLGLNerdFontMono-Regular.ttf') format('truetype');
+}
+
+@font-face {
+    font-family: 'MesloLGL Nerd Font Mono';
+    font-style: normal;
+    font-weight: 700;
+    src: url('../assets/fonts/MesloLGLNerdFontMono-Bold.ttf') format('truetype');
+}

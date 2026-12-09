@@ -184,6 +184,7 @@ export class LocaleService {
 
     private locale = 'en-US'
     private localeChanged = new Subject<string>()
+    private loadedCoreLocales = new Set<string>()
 
     constructor (
         private config: ConfigService,
@@ -238,12 +239,15 @@ export class LocaleService {
     }
 
     async setLocale (lang: string): Promise<void> {
-        if (!this.translate.langs.includes(lang)) {
-            this.translate.addLangs([lang])
+        if (!this.loadedCoreLocales.has(lang)) {
+            this.loadedCoreLocales.add(lang)
+            if (!this.translate.langs.includes(lang)) {
+                this.translate.addLangs([lang])
+            }
 
             const po = require(`../../../locale/${lang}.po`)
             const translation = flattenMessageFormatTranslation(po)
-            this.translate.setTranslation(lang, translation)
+            this.translate.setTranslation(lang, translation, true)
         }
 
         this.translate.setDefaultLang(lang)

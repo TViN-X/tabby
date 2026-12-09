@@ -37,4 +37,23 @@ vars.builtinPlugins.forEach(plugin => {
     }
     sh.cd('..')
 })
+
+const extraDir = path.resolve(__dirname, '../extra-builtin-plugins')
+if (fs.existsSync(extraDir)) {
+    for (const plugin of fs.readdirSync(extraDir)) {
+        const src = path.join(extraDir, plugin)
+        if (!fs.statSync(src).isDirectory()) {
+            continue
+        }
+        log.info('install extra', plugin)
+        sh.cp('-r', src, '.')
+        const pkgJson = JSON.parse(fs.readFileSync(path.join(plugin, 'package.json'), 'utf8'))
+        if (pkgJson.dependencies && Object.keys(pkgJson.dependencies).length > 0) {
+            sh.cd(plugin)
+            sh.exec('yarn install --force --production', { fatal: true })
+            sh.cd('..')
+        }
+    }
+}
+
 fs.unlinkSync(path.join(target, 'package.json'), '{}')

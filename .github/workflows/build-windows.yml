@@ -1,0 +1,57 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+      ARCH: x64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: |
+          yarn install --network-timeout 600000
+
+      - name: Build modules
+        run: |
+          node scripts/build-modules.mjs
+
+      - name: Prepackage builtin plugins
+        run: |
+          node scripts/prepackage-plugins.mjs
+
+      - name: Build Windows installer and portable zip
+        run: |
+          node scripts/build-windows.mjs
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: tabby-windows-x64
+          path: |
+            dist/*.exe
+            dist/*.zip
+
+      - name: Create GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.exe
+            dist/*.zip

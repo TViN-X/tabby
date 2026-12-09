@@ -1,0 +1,13 @@
+.auto-ssh-key-settings {
+    max-width: 860px;
+}
+
+.pubkey-box {
+    font-family: monospace;
+    font-size: 12px;
+    resize: none;
+}
+
+.d-flex.gap-2 {
+    gap: 8px;
+}

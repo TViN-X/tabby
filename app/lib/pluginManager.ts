@@ -4,12 +4,12 @@ import Arborist from '@npmcli/arborist'
 // and run it via ELECTRON_RUN_AS_NODE. reify() resolves and installs the full dependency tree.
 export class PluginManager {
     async install (targetPath: string, name: string, version: string): Promise<void> {
-        await new Arborist({ path: targetPath, save: false, audit: false, fund: false })
+        await new Arborist({ path: targetPath, save: false, audit: false, fund: false, ignoreScripts: true, legacyPeerDeps: true })
             .reify({ add: [`${name}@${version}`] })
     }
 
     async uninstall (targetPath: string, name: string): Promise<void> {
-        await new Arborist({ path: targetPath, save: false })
+        await new Arborist({ path: targetPath, save: false, ignoreScripts: true, legacyPeerDeps: true })
             .reify({ rm: [name] })
     }
 }

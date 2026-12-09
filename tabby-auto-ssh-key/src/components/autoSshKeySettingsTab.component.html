@@ -1,0 +1,131 @@
+<div class="auto-ssh-key-settings">
+    <h3 class="mb-3">Auto SSH Key</h3>
+
+    <div class="alert alert-warning" *ngIf="!vault.isEnabled()">
+        <strong>Tabby Vault отключён.</strong>
+        Включите Vault в разделе настроек «Vault», чтобы плагин мог безопасно создавать, хранить и синхронизировать SSH-ключи.
+    </div>
+
+    <div class="form-line">
+        <div class="header">
+            <div class="title">Автоматически устанавливать ключ при первом подключении</div>
+            <div class="description">
+                При первом успешном подключении к SSH-профилю без ключа плагин добавит публичный ключ в <code>~/.ssh/authorized_keys</code> и обновит профиль.
+            </div>
+        </div>
+        <div class="control">
+            <input
+                type="checkbox"
+                class="form-check-input"
+                [(ngModel)]="cfg.enabled"
+                (ngModelChange)="saveConfig()"
+            />
+        </div>
+    </div>
+
+    <div class="form-line">
+        <div class="header">
+            <div class="title">Алгоритм генерации ключей</div>
+            <div class="description">Ed25519 рекомендуется для современных серверов; RSA 4096 — для совместимости со старыми системами.</div>
+        </div>
+        <div class="control">
+            <select class="form-control" [(ngModel)]="cfg.algorithm" (ngModelChange)="saveConfig()">
+                <option value="ed25519">Ed25519 (рекомендуется)</option>
+                <option value="rsa4096">RSA 4096</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="form-line">
+        <div class="header">
+            <div class="title">Комментарий ключа</div>
+            <div class="description">Добавляется в конец публичного ключа в <code>authorized_keys</code>.</div>
+        </div>
+        <div class="control">
+            <input
+                type="text"
+                class="form-control"
+                [(ngModel)]="cfg.keyComment"
+                (ngModelChange)="saveConfig()"
+                placeholder="tabby-auto-ssh-key"
+            />
+        </div>
+    </div>
+
+    <div class="card mt-4 mb-4">
+        <div class="card-body">
+            <h5 class="card-title mb-2">Общий ключ по умолчанию</h5>
+            <div *ngIf="cfg.defaultKeyVaultUri; else noDefaultKey">
+                <div class="text-muted small mb-2">
+                    Алгоритм: <strong>{{ cfg.defaultKeyAlgorithm || 'ed25519' }}</strong> ·
+                    Отпечаток: <code>{{ cfg.defaultKeyFingerprint }}</code>
+                </div>
+                <textarea
+                    class="form-control pubkey-box mb-2"
+                    rows="3"
+                    readonly
+                    [value]="cfg.defaultPublicKey || ''"
+                ></textarea>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-secondary btn-sm" (click)="copyPublicKey(cfg.defaultPublicKey)">
+                        Копировать публичный ключ
+                    </button>
+                    <button class="btn btn-outline-warning btn-sm" [disabled]="busy || !vault.isEnabled()" (click)="generateDefaultKey(true)">
+                        Перегенерировать общий ключ
+                    </button>
+                    <button class="btn btn-outline-info btn-sm" [disabled]="busy || !vault.isEnabled()" (click)="exportKeysToSystem()">
+                        Экспортировать ключи в систему (~/.ssh)
+                    </button>
+                </div>
+            </div>
+            <ng-template #noDefaultKey>
+                <p class="text-muted mb-2">Общий ключ ещё не создан. Он будет создан автоматически при первом подключении или по кнопке ниже.</p>
+                <button class="btn btn-primary btn-sm" [disabled]="busy || !vault.isEnabled()" (click)="generateDefaultKey(false)">
+                    Создать общий ключ
+                </button>
+            </ng-template>
+        </div>
+    </div>
+
+    <h5 class="mb-2">SSH-профили</h5>
+    <div class="table-responsive" *ngIf="sshProfiles.length; else noProfiles">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Профиль</th>
+                    <th>Адрес</th>
+                    <th>Ключ</th>
+                    <th>Авто-установка</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr *ngFor="let p of sshProfiles">
+                    <td>{{ p.name }}</td>
+                    <td class="text-muted small">{{ p.options?.user }}@{{ p.options?.host }}:{{ p.options?.port || 22 }}</td>
+                    <td class="small">{{ getProfileKeyStatus(p) }}</td>
+                    <td>
+                        <input
+                            type="checkbox"
+                            class="form-check-input"
+                            [checked]="!isExcluded(p)"
+                            (change)="toggleExcluded(p)"
+                        />
+                    </td>
+                    <td class="text-end">
+                        <button
+                            class="btn btn-outline-secondary btn-sm"
+                            [disabled]="busy || !vault.isEnabled()"
+                            (click)="createDedicatedKey(p)"
+                        >
+                            Отдельный ключ
+                        </button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <ng-template #noProfiles>
+        <p class="text-muted">Сохранённые SSH-профили не найдены.</p>
+    </ng-template>
+</div>

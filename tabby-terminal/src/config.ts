@@ -126,7 +126,7 @@ export class TerminalConfigProvider extends ConfigProvider {
         },
         [Platform.Windows]: {
             terminal: {
-                font: 'Consolas',
+                font: 'MesloLGL Nerd Font Mono',
                 rightClick: 'clipboard',
                 pasteOnMiddleClick: false,
                 copyOnSelect: true,
