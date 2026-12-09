@@ -31,7 +31,6 @@ jobs:
         shell: powershell
         run: |
           npm install --global node-gyp@10.2.0
-          npm prefix -g | % { npm config set node_gyp "$_\node_modules\node_modules\node-gyp\bin\node-gyp.js" }
           npm prefix -g | % { npm config set node_gyp "$_\node_modules\node-gyp\bin\node-gyp.js" }
 
       - name: Download Visual C++ Redistributable

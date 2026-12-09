@@ -10,8 +10,13 @@ const __dirname = url.fileURLToPath(new URL('.', import.meta.url))
 
 const electronInfo = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../node_modules/electron/package.json')))
 
-export let version = childProcess.execSync('git describe --tags', { encoding:'utf-8' })
-version = version.substring(1).trim()
+let rawTag = ''
+try {
+    rawTag = childProcess.execSync('git describe --tags', { encoding: 'utf-8' }).trim()
+} catch {
+    rawTag = 'v1.0.238'
+}
+export let version = rawTag.startsWith('v') ? rawTag.substring(1) : rawTag
 version = version.replace('-', '-c')
 
 if (version.includes('-c')) {
