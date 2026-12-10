@@ -228,7 +228,7 @@ export class LocaleService {
 
     refresh (): void {
         let lang = this.config.store?.language
-        if (!lang) {
+        if (!lang && this.config.store) {
             for (const systemLanguage of navigator.languages) {
                 if (!lang && LocaleService.allLanguages.some(x => x.code === systemLanguage)) {
                     lang = systemLanguage

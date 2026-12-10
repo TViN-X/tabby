@@ -2572,3 +2572,12 @@ msgctxt "[Dynamic] port forwarding"
 msgid "id.port-forwarding.dynamic"
 msgstr "Динамическое"
 
+
+msgid "Master passphrase"
+msgstr "Мастер-пароль"
+
+msgid "Remember for {time} while Tabby is open"
+msgstr "Запомнить на {time}, пока Tabby открыт"
+
+msgid "The master passphrase is kept in memory only. Closing Tabby requires unlocking the vault again."
+msgstr "Мастер-пароль хранится только в памяти. При закрытии Tabby хранилище придётся разблокировать снова."
