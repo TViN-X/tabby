@@ -117,6 +117,9 @@ export class SidebarCollapseService {
                 opacity: 1;
                 background: rgba(255, 255, 255, 0.08);
             }
+            sidebar-plus-sftp-dock {
+                padding-top: 38px !important;
+            }
         `
         document.head.appendChild(style)
     }

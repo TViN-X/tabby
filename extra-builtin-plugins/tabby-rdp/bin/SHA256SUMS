@@ -1,0 +1,8 @@
+# The network helpers, built from helper/ with go1.27.1 by scripts/build-helper.mjs (tabby-rdp 0.7.0).
+9a6cef88d2d6270efa05227b84f69a28f8ae39ecd56ce0f2e00d10d35d373c7d  bin/darwin-arm64/tabby-rdp-proxy
+c7d1ffbe5dbea8e93e388712a7c7ae4b276627a2e97390180b4274859dc79a44  bin/darwin-x64/tabby-rdp-proxy
+5745825d7648d8de4a666fa74eba4829fa594ee0ba04fab261ecba1fdb864754  bin/linux-x64/tabby-rdp-proxy
+a9d2ee4fd468efb272741eb4e81f50c3018bce150b35d44a6c39b62582b7adec  bin/linux-arm64/tabby-rdp-proxy
+afada575680cc0f7d5485cadc781f8cfc8dbceae30691b851102c9a93dd65ea9  bin/linux-arm/tabby-rdp-proxy
+84086edb16a4225b932241d7d3b2212bf12a158c402580170c52f0ca1ba754bb  bin/win32-x64/tabby-rdp-proxy.exe
+9940db8cfb2e3d968c7554533c72041951f65c6dc4baaa391f40c11c5caeeb92  bin/win32-arm64/tabby-rdp-proxy.exe

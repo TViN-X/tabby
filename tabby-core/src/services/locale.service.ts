@@ -205,6 +205,7 @@ export class LocaleService {
             LocaleService.allLanguages.find(x => x.code === 'en-US')!.name = 'English (simplified)'
             LocaleService.allLanguages.find(x => x.code === 'en-GB')!.name = 'English (traditional)'
         }
+        this.refresh()
     }
 
     private patchTranslateService (translate: TranslateService) {
@@ -226,7 +227,7 @@ export class LocaleService {
     }
 
     refresh (): void {
-        let lang = this.config.store.language
+        let lang = this.config.store?.language
         if (!lang) {
             for (const systemLanguage of navigator.languages) {
                 if (!lang && LocaleService.allLanguages.some(x => x.code === systemLanguage)) {
@@ -234,7 +235,7 @@ export class LocaleService {
                 }
             }
         }
-        lang ??= 'en-US'
+        lang ??= 'ru-RU'
         this.setLocale(lang)
     }
 
