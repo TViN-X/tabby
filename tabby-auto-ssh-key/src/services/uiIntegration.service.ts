@@ -151,6 +151,11 @@ export class AutoSSHKeyUIIntegrationService {
                 color: #b07cc6;
                 border: 1px solid rgba(155, 89, 182, 0.35);
             }
+            sidebar-plus-tree .tree-item[data-profile-row] .auto-ssh-key-auth-badge.badge-vnc {
+                background: rgba(26, 188, 156, 0.18);
+                color: #1abc9c;
+                border: 1px solid rgba(26, 188, 156, 0.35);
+            }
         `
         document.head.appendChild(style)
     }
@@ -179,10 +184,24 @@ export class AutoSSHKeyUIIntegrationService {
         return map
     }
 
+    private getAllProfilesMap (): Map<string, PartialProfile<any>> {
+        const map = new Map<string, PartialProfile<any>>()
+        const profiles = this.config.store?.profiles
+        if (Array.isArray(profiles)) {
+            for (const p of profiles) {
+                if (p?.id) {
+                    map.set(p.id, p)
+                }
+            }
+        }
+        return map
+    }
+
     private syncAll (): void {
         try {
+            const allMap = this.getAllProfilesMap()
             const sshMap = this.getSSHProfilesMap()
-            this.syncSidebarBadges(sshMap)
+            this.syncSidebarBadges(allMap)
             this.syncSidebarContextMenu(sshMap)
             this.syncEditHostModal()
         } catch (err) {
@@ -190,12 +209,12 @@ export class AutoSSHKeyUIIntegrationService {
         }
     }
 
-    private syncSidebarBadges (sshMap: Map<string, PartialProfile<SSHProfile>>): void {
+    private syncSidebarBadges (profilesMap: Map<string, PartialProfile<any>>): void {
         try {
             const rows = document.querySelectorAll('sidebar-plus-tree .tree-item[data-profile-row][data-profile-id]')
             for (const row of Array.from(rows)) {
                 const profileId = row.getAttribute('data-profile-id')
-                const profile = profileId ? sshMap.get(profileId) : undefined
+                const profile = profileId ? profilesMap.get(profileId) : undefined
                 const existing = row.querySelector('.auto-ssh-key-auth-badge') as HTMLElement | null
 
                 const info = this.autoSshKey.getAuthBadgeInfo(profile)

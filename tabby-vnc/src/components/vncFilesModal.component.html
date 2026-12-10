@@ -1,0 +1,135 @@
+<div class="modal-header">
+    <h5 class="modal-title">Обмен файлами — {{ host }}</h5>
+    <button type="button" class="btn-close" (click)="activeModal.dismiss()"></button>
+</div>
+
+<div class="modal-body vnc-files-modal">
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item">
+            <a class="nav-link" [class.active]="transport === 'vnc'" href="#" (click)="$event.preventDefault(); switchTransport('vnc')">
+                VNC (прямой)
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" [class.active]="transport === 'winrm'" href="#" (click)="$event.preventDefault(); switchTransport('winrm')">
+                Windows (WinRM)
+            </a>
+        </li>
+        <li class="nav-item" *ngIf="sshTunnelProfileId">
+            <a class="nav-link" [class.active]="transport === 'sftp'" href="#" (click)="$event.preventDefault(); switchTransport('sftp')">
+                SSH (SFTP)
+            </a>
+        </li>
+    </ul>
+
+    <div *ngIf="fallbackNotice" class="alert alert-warning py-2 px-3 small mb-3">
+        {{ fallbackNotice }}
+    </div>
+
+    <div *ngIf="transport === 'winrm'" class="row g-2 mb-3 align-items-end">
+        <div class="col-4">
+            <label class="form-label small mb-1">Администратор</label>
+            <input type="text" class="form-control form-control-sm" [(ngModel)]="adminUser" placeholder="Administrator" />
+        </div>
+        <div class="col-4">
+            <label class="form-label small mb-1">Пароль (только для сессии)</label>
+            <input type="password" class="form-control form-control-sm" [(ngModel)]="adminPassword" (keyup.enter)="refresh()" />
+        </div>
+        <div class="col-4">
+            <button class="btn btn-primary btn-sm w-100" [disabled]="busy" (click)="refresh()">
+                {{ connected ? 'Обновить' : 'Подключиться' }}
+            </button>
+        </div>
+    </div>
+
+    <div *ngIf="pendingFiles.length > 0" class="alert alert-info py-2 px-3 small mb-3">
+        Файлов к отправке: {{ pendingFiles.length }} — введите пароль и нажмите «Подключиться».
+    </div>
+
+    <div class="d-flex flex-wrap gap-1 mb-2" *ngIf="transport === 'vnc'">
+        <button class="btn btn-outline-secondary btn-sm" (click)="navigateTo('/')">Диски (/)</button>
+        <button class="btn btn-outline-secondary btn-sm" (click)="navigateTo('/C:/Users/Public/Desktop')">Рабочий стол</button>
+        <button class="btn btn-outline-secondary btn-sm" (click)="navigateTo('/C:/Temp')">C:/Temp</button>
+        <button class="btn btn-outline-secondary btn-sm" (click)="navigateTo('/C:/Users')">C:/Users</button>
+    </div>
+
+    <div class="d-flex flex-wrap gap-1 mb-2" *ngIf="transport === 'winrm'">
+        <button class="btn btn-outline-secondary btn-sm" (click)="navigateTo('C:\\Users\\Public\\Desktop')">Рабочий стол</button>
+        <button class="btn btn-outline-secondary btn-sm" (click)="navigateTo('C:\\Temp')">C:\Temp</button>
+        <button class="btn btn-outline-secondary btn-sm" (click)="navigateTo('C:\\Users')">C:\Users</button>
+        <button class="btn btn-outline-secondary btn-sm" (click)="navigateTo('C:\\')">C:\</button>
+    </div>
+
+    <div class="input-group input-group-sm mb-2">
+        <button class="btn btn-outline-secondary" type="button" (click)="goUp()" title="Наверх">
+            <i class="fas fa-level-up-alt"></i>
+        </button>
+        <input type="text" class="form-control" [(ngModel)]="remotePath" (keyup.enter)="refresh()" />
+        <button class="btn btn-outline-secondary" type="button" (click)="refresh()" title="Обновить">
+            <i class="fas fa-sync-alt"></i>
+        </button>
+        <button class="btn btn-outline-secondary" type="button" (click)="showNewFolder = !showNewFolder" title="Новая папка">
+            <i class="fas fa-folder-plus"></i>
+        </button>
+        <label class="btn btn-primary mb-0">
+            <i class="fas fa-upload me-1"></i>
+            Отправить файлы...
+            <input type="file" multiple hidden (change)="onFileInputChange($event)" />
+        </label>
+    </div>
+
+    <div *ngIf="showNewFolder" class="input-group input-group-sm mb-2">
+        <input type="text" class="form-control" [(ngModel)]="newFolderName" placeholder="Имя новой папки" (keyup.enter)="createFolder()" />
+        <button class="btn btn-success" type="button" (click)="createFolder()">Создать</button>
+    </div>
+
+    <div class="vnc-drop-zone"
+         [class.drag-over]="dragOver"
+         (dragover)="onDragOver($event)"
+         (dragleave)="onDragLeave($event)"
+         (drop)="onDrop($event)">
+        <div *ngIf="entries.length === 0 && !busy" class="text-muted text-center py-4 small">
+            {{ connected ? 'Папка пуста. Перетащите файлы сюда для отправки.' : 'Нажмите «Подключиться» для просмотра файлов или перетащите файлы сюда.' }}
+        </div>
+        <table *ngIf="entries.length > 0" class="table table-sm table-hover mb-0 vnc-files-table">
+            <tbody>
+                <tr *ngFor="let item of entries" [class.folder-row]="item.isDirectory" (dblclick)="openEntry(item)">
+                    <td class="icon-col">
+                        <i class="fas" [class.fa-folder]="item.isDirectory" [class.text-warning]="item.isDirectory" [class.fa-file]="!item.isDirectory"></i>
+                    </td>
+                    <td class="name-col" (click)="item.isDirectory && openEntry(item)">
+                        {{ item.name }}
+                    </td>
+                    <td class="size-col text-muted small text-end">
+                        {{ item.isDirectory ? '' : formatSize(item.size) }}
+                    </td>
+                    <td class="action-col text-end">
+                        <button *ngIf="!item.isDirectory" class="btn btn-outline-info btn-xs" [disabled]="busy" (click)="downloadEntry(item)" title="Скачать в Загрузки">
+                            <i class="fas fa-download"></i>
+                        </button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div *ngIf="transferProgress" class="mt-2">
+        <div class="d-flex justify-content-between small mb-1">
+            <span class="text-truncate me-2">{{ transferProgress.fileName }}</span>
+            <span>{{ formatSize(transferProgress.transferred) }} / {{ formatSize(transferProgress.total) }} ({{ transferProgress.percent }}%)</span>
+        </div>
+        <div class="progress" style="height: 6px;">
+            <div class="progress-bar progress-bar-striped progress-bar-animated bg-info"
+                 role="progressbar"
+                 [style.width.%]="transferProgress.percent"></div>
+        </div>
+    </div>
+
+    <div class="d-flex align-items-center justify-content-between mt-2 small text-muted">
+        <span>{{ statusText }}</span>
+        <button *ngIf="lastDownloadedPath" class="btn btn-outline-secondary btn-xs" (click)="openLastDownloaded()">
+            <i class="fas fa-folder-open me-1"></i>
+            Показать в проводнике
+        </button>
+    </div>
+</div>

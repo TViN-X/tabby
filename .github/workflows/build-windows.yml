@@ -86,7 +86,9 @@ jobs:
             "builtin-plugins\tabby-sync-and-backup\dist\index.js",
             "builtin-plugins\tabby-server-stats\dist\index.js",
             "builtin-plugins\tabby-highlight\dist\index.js",
-            "builtin-plugins\tabby-rdp\dist\index.js"
+            "builtin-plugins\tabby-rdp\dist\index.js",
+            "builtin-plugins\tabby-vnc\dist\index.js",
+            "builtin-plugins\tabby-vnc\vendor\tightvnc-setup-64bit.msi"
           )
           foreach ($f in $required) {
             if (-not (Test-Path $f)) {

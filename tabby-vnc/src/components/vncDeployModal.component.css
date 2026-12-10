@@ -1,0 +1,17 @@
+.vnc-deploy-modal .cmd-box {
+    font-family: monospace;
+    font-size: 11px;
+    resize: none;
+}
+
+.vnc-deploy-modal .deploy-log {
+    background: rgba(0, 0, 0, 0.35);
+    border-radius: 4px;
+    max-height: 160px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+}
+
+.d-flex.gap-2 {
+    gap: 8px;
+}

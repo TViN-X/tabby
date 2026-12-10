@@ -1,0 +1,43 @@
+{
+  "name": "tabby-vnc",
+  "version": "1.0.0",
+  "description": "VNC client (noVNC) for Tabby Terminal with SSH tunneling, Tabby Vault password storage, and remote UltraVNC installation.",
+  "main": "dist/index.js",
+  "keywords": [
+    "tabby-builtin-plugin"
+  ],
+  "tabbyPlugin": {
+    "isBuiltin": true
+  },
+  "scripts": {
+    "build": "webpack --mode production",
+    "build:dev": "webpack --mode development",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "install:local": "node scripts/install-local.mjs"
+  },
+  "author": "TViN",
+  "license": "MIT",
+  "peerDependencies": {
+    "@angular/common": "^15",
+    "@angular/core": "^15",
+    "@angular/forms": "^15",
+    "@ng-bootstrap/ng-bootstrap": "^14",
+    "rxjs": "^7",
+    "tabby-core": "*"
+  },
+  "devDependencies": {
+    "@angular/common": "^15.2.0",
+    "@angular/core": "^15.2.0",
+    "@angular/forms": "^15.2.0",
+    "@ng-bootstrap/ng-bootstrap": "^14.2.0",
+    "@novnc/novnc": "^1.5.0",
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.0",
+    "rxjs": "^7.8.0",
+    "ts-loader": "^9.5.1",
+    "typescript": "~4.9.5",
+    "webpack": "^5.91.0",
+    "webpack-cli": "^5.1.4",
+    "ws": "^8.18.0"
+  }
+}

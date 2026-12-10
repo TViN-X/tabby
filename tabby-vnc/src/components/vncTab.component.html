@@ -1,0 +1,91 @@
+<div #tabRoot class="vnc-tab d-flex flex-column h-100" [class.is-fullscreen]="isFullscreen">
+    <div class="vnc-toolbar d-flex align-items-center px-2 py-1" [class.pinned]="toolbarPinned">
+        <span class="badge me-2"
+            [class.bg-success]="status === 'connected'"
+            [class.bg-warning]="status === 'connecting'"
+            [class.bg-danger]="status === 'error'"
+            [class.bg-secondary]="status === 'disconnected'">
+            {{ status === 'connected' ? 'Подключено' : status === 'connecting' ? 'Подключение...' : status === 'error' ? 'Ошибка' : 'Отключено' }}
+        </span>
+        <span class="small text-muted me-auto">{{ profile?.options?.host }}:{{ profile?.options?.port || 5900 }}</span>
+
+        <select class="form-select form-select-sm vnc-res-select me-2"
+                [(ngModel)]="resolution"
+                (ngModelChange)="applyResolution($event)"
+                title="Разрешение экрана">
+            <option *ngFor="let opt of resolutionOptions" [value]="opt.value">{{ opt.label }}</option>
+        </select>
+
+        <div class="btn-group btn-group-sm me-2">
+            <button class="btn btn-secondary" (click)="toggleScale()" [title]="scaleViewport ? 'Масштаб: по окну' : 'Масштаб: 1:1'">
+                <i class="fas fa-expand-arrows-alt me-1"></i>
+                {{ scaleViewport ? 'По окну' : '1:1' }}
+            </button>
+            <button class="btn btn-secondary" (click)="toggleViewOnly()" [class.active]="viewOnly" title="Только просмотр">
+                <i class="fas fa-eye me-1"></i>
+                Только просмотр
+            </button>
+            <button class="btn btn-secondary" (click)="sendCtrlAltDel()" title="Отправить Ctrl+Alt+Del">
+                Ctrl+Alt+Del
+            </button>
+            <button class="btn btn-secondary" (click)="sendClipboard()" title="Отправить буфер обмена">
+                <i class="fas fa-clipboard"></i>
+            </button>
+            <button *ngIf="isFullscreen"
+                    class="btn btn-secondary"
+                    [class.active]="toolbarPinned"
+                    (click)="toggleToolbarPin()"
+                    title="Закрепить панель">
+                <i class="fas fa-thumbtack"></i>
+            </button>
+            <button class="btn btn-secondary" (click)="toggleFullscreen()" [title]="isFullscreen ? 'Выйти из полноэкранного режима' : 'Полный экран'">
+                <i class="fas" [class.fa-expand]="!isFullscreen" [class.fa-compress]="isFullscreen"></i>
+            </button>
+            <button class="btn btn-secondary" (click)="connect()" title="Переподключиться">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+
+        <button class="btn btn-outline-secondary btn-sm me-2" (click)="openFilesModal()" title="Обмен файлами с удалённым ПК">
+            <i class="fas fa-folder-open me-1"></i>
+            Файлы
+        </button>
+
+        <button class="btn btn-outline-info btn-sm" (click)="openDeployModal()">
+            <i class="fas fa-download me-1"></i>
+            Установить VNC на хост
+        </button>
+    </div>
+
+    <div class="vnc-viewport position-relative flex-grow-1"
+         (dragover)="onViewportDragOver($event)"
+         (dragleave)="onViewportDragLeave($event)"
+         (drop)="onViewportDrop($event)">
+        <div #screen class="vnc-screen w-100 h-100"></div>
+
+        <div *ngIf="dragOverViewport" class="vnc-drop-overlay d-flex align-items-center justify-content-center">
+            <div class="card p-4 text-center">
+                <i class="fas fa-file-upload fa-2x mb-2 text-info"></i>
+                <div>Отпустите файлы для отправки на удалённый ПК</div>
+            </div>
+        </div>
+
+        <div *ngIf="status === 'error' || status === 'disconnected'" class="vnc-overlay d-flex align-items-center justify-content-center">
+            <div class="card p-4 text-center vnc-error-card">
+                <h5 class="mb-2">{{ status === 'error' ? 'Не удалось подключиться по VNC' : 'VNC-сессия завершена' }}</h5>
+                <p class="text-muted small mb-3" *ngIf="errorMessage">{{ errorMessage }}</p>
+                <div class="d-flex justify-content-center gap-2">
+                    <button class="btn btn-primary btn-sm" (click)="connect()">Переподключиться</button>
+                    <button class="btn btn-outline-secondary btn-sm me-2" (click)="openFilesModal()" title="Обмен файлами с удалённым ПК">
+            <i class="fas fa-folder-open me-1"></i>
+            Файлы
+        </button>
+
+        <button class="btn btn-outline-info btn-sm" (click)="openDeployModal()">
+                        Установить VNC на хост
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

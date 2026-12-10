@@ -1,0 +1,76 @@
+.vnc-tab {
+    background: #111;
+}
+
+.vnc-toolbar {
+    background: var(--theme-bg-more-2, #1e1e1e);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex: 0 0 auto;
+}
+
+.vnc-res-select {
+    width: auto;
+    min-width: 110px;
+    max-width: 155px;
+    font-size: 12px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+
+.vnc-tab.is-fullscreen .vnc-toolbar {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    transform: translate(-50%, calc(-100% + 6px));
+    opacity: 0.18;
+    z-index: 50;
+    border-radius: 0 0 8px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-top: none;
+    background: rgba(20, 22, 28, 0.92);
+    backdrop-filter: blur(8px);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.vnc-tab.is-fullscreen .vnc-toolbar:hover,
+.vnc-tab.is-fullscreen .vnc-toolbar:focus-within,
+.vnc-tab.is-fullscreen .vnc-toolbar.pinned {
+    transform: translate(-50%, 0);
+    opacity: 1;
+}
+
+.vnc-viewport {
+    overflow: hidden;
+    min-height: 0;
+}
+
+.vnc-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vnc-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    z-index: 10;
+}
+
+.vnc-drop-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(26, 188, 156, 0.16);
+    border: 2px dashed #1abc9c;
+    z-index: 20;
+    pointer-events: none;
+}
+
+.vnc-error-card {
+    max-width: 440px;
+}
+
+.d-flex.gap-2 {
+    gap: 8px;
+}

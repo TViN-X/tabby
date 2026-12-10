@@ -34,12 +34,18 @@ export interface DeployOptions {
 
 export interface AuthBadgeInfo {
     label: string
-    kind: 'key' | 'agent' | 'pass' | 'kbi'
+    kind: 'key' | 'agent' | 'pass' | 'kbi' | 'vnc'
     title: string
 }
 
-export function classifySSHAuthBadge (profile: PartialProfile<SSHProfile> | null | undefined): AuthBadgeInfo | null {
-    if (!profile || profile.type !== 'ssh') {
+export function classifySSHAuthBadge (profile: PartialProfile<any> | null | undefined): AuthBadgeInfo | null {
+    if (!profile) {
+        return null
+    }
+    if (profile.type === 'vnc') {
+        return { label: 'vnc', kind: 'vnc', title: 'VNC-подключение' }
+    }
+    if (profile.type !== 'ssh') {
         return null
     }
     const keys = profile.options?.privateKeys ?? []

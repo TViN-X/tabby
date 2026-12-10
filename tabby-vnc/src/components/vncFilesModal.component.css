@@ -1,0 +1,46 @@
+.vnc-drop-zone {
+    border: 1px dashed rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+    max-height: 300px;
+    min-height: 160px;
+    overflow-y: auto;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.vnc-drop-zone.drag-over {
+    border-color: #1abc9c;
+    background: rgba(26, 188, 156, 0.1);
+}
+
+.vnc-files-table td {
+    vertical-align: middle;
+    padding: 4px 8px;
+}
+
+.vnc-files-table .icon-col {
+    width: 26px;
+    text-align: center;
+}
+
+.vnc-files-table .folder-row .name-col {
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.vnc-files-table .size-col {
+    width: 90px;
+    white-space: nowrap;
+}
+
+.vnc-files-table .action-col {
+    width: 48px;
+}
+
+.btn-xs {
+    padding: 1px 6px;
+    font-size: 11px;
+}
+
+.d-flex.gap-1 {
+    gap: 4px;
+}

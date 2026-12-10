@@ -1,0 +1,115 @@
+<div class="modal-header">
+    <h5 class="modal-title">Установить VNC-сервер (TightVNC) на хост</h5>
+    <button type="button" class="btn-close" (click)="activeModal.dismiss()"></button>
+</div>
+
+<div class="modal-body vnc-deploy-modal">
+    <div class="row g-2 mb-3">
+        <div class="col-8">
+            <label class="form-label">Хост / IP</label>
+            <input type="text" class="form-control" [(ngModel)]="host" placeholder="192.168.1.10" />
+        </div>
+        <div class="col-4">
+            <label class="form-label">Порт VNC</label>
+            <input type="number" class="form-control" [(ngModel)]="port" placeholder="5900" />
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">VNC-пароль (будет сохранён в Tabby Vault)</label>
+        <div class="input-group">
+            <input
+                [type]="showVncPassword ? 'text' : 'password'"
+                class="form-control"
+                [(ngModel)]="vncPassword"
+                placeholder="Введите пароль для VNC-подключения"
+            />
+            <button class="btn btn-outline-secondary" type="button" (click)="showVncPassword = !showVncPassword">
+                <i class="fas" [class.fa-eye]="!showVncPassword" [class.fa-eye-slash]="showVncPassword"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label small text-muted">
+            Путь к локальному установщику (.msi/.exe) или URL (необязательно)
+            <span *ngIf="bundledInstallerPath" class="text-success ms-1">• Встроен офлайн-установщик TightVNC x64</span>
+        </label>
+        <div class="input-group input-group-sm">
+            <input type="text" class="form-control" [(ngModel)]="installerUrl" placeholder="По умолчанию используется встроенный офлайн-установщик TightVNC x64" />
+            <button *ngIf="bundledInstallerPath" type="button" class="btn btn-outline-secondary" (click)="openInstallerFolder()" title="Открыть папку с локальным установщиком">
+                <i class="fas fa-folder-open me-1"></i>
+                Открыть папку
+            </button>
+        </div>
+    </div>
+
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item">
+            <a class="nav-link" [class.active]="mode === 'winrm'" href="#" (click)="$event.preventDefault(); mode = 'winrm'">
+                Windows-сеть (WinRM)
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" [class.active]="mode === 'ssh'" href="#" (click)="$event.preventDefault(); mode = 'ssh'">
+                Через SSH
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" [class.active]="mode === 'oneshot'" href="#" (click)="$event.preventDefault(); mode = 'oneshot'; generateOneShot()">
+                Одноразовая команда
+            </a>
+        </li>
+    </ul>
+
+    <div *ngIf="mode === 'winrm'">
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <label class="form-label">Администратор Windows</label>
+                <input type="text" class="form-control" [(ngModel)]="winAdminUser" placeholder="DOMAIN\Administrator или Administrator" />
+            </div>
+            <div class="col-6">
+                <label class="form-label">Пароль администратора (не сохраняется)</label>
+                <input type="password" class="form-control" [(ngModel)]="adminPassword" />
+            </div>
+        </div>
+        <button class="btn btn-primary" [disabled]="busy" (click)="runWinRMDeploy()">
+            {{ busy ? 'Установка...' : 'Установить VNC по WinRM' }}
+        </button>
+    </div>
+
+    <div *ngIf="mode === 'ssh'">
+        <div class="row g-2 mb-3">
+            <div class="col-7">
+                <label class="form-label">Активная SSH-сессия (профиль)</label>
+                <select class="form-control" [(ngModel)]="selectedSshProfileId">
+                    <option [ngValue]="null">Выберите SSH-профиль</option>
+                    <option *ngFor="let p of sshProfiles" [ngValue]="p.id">{{ p.name }}</option>
+                </select>
+            </div>
+            <div class="col-5">
+                <label class="form-label">ОС целевого хоста</label>
+                <select class="form-control" [(ngModel)]="targetOs">
+                    <option value="windows">Windows (UltraVNC)</option>
+                    <option value="linux">Linux (x11vnc)</option>
+                </select>
+            </div>
+        </div>
+        <button class="btn btn-primary" [disabled]="busy" (click)="runSSHDeploy()">
+            {{ busy ? 'Установка...' : 'Установить по SSH' }}
+        </button>
+    </div>
+
+    <div *ngIf="mode === 'oneshot'">
+        <p class="small text-muted mb-2">
+            Запустите эту команду в PowerShell от имени администратора на целевом Windows-ПК:
+        </p>
+        <textarea class="form-control form-control-sm mb-2 cmd-box" rows="4" readonly [value]="oneShotCommand"></textarea>
+        <div class="d-flex gap-2">
+            <button class="btn btn-secondary btn-sm" (click)="generateOneShot()">Сгенерировать</button>
+            <button class="btn btn-primary btn-sm" (click)="copyOneShot()">Копировать команду и сохранить пароль</button>
+        </div>
+    </div>
+
+    <pre *ngIf="logOutput" class="deploy-log mt-3 p-2 small">{{ logOutput }}</pre>
+</div>
